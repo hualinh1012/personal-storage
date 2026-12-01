@@ -6,8 +6,8 @@
       "Effect": "Allow",
       "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
       "Resource": [
-        "arn:aws:logs:ap-southeast-1:084519186805:log-group:/aws/codepipeline/*",
-        "arn:aws:logs:ap-southeast-1:084519186805:log-group:/aws/codepipeline/*:log-stream:*"
+        "arn:aws:logs:ap-southeast-1:363900886572:log-group:/aws/codepipeline/*",
+        "arn:aws:logs:ap-southeast-1:363900886572:log-group:/aws/codepipeline/*:log-stream:*"
       ]
     },
     {
@@ -28,15 +28,15 @@
         "s3:GetReplicationConfiguration"
       ],
       "Resource": [
-        "arn:aws:s3:::family-drive-tfstate-084519186805",
-        "arn:aws:s3:::family-drive-files-084519186805"
+        "arn:aws:s3:::family-drive-tfstate-363900886572",
+        "arn:aws:s3:::family-drive-files-363900886572"
       ]
     },
     {
       "Sid": "FoundationStateObjects",
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::family-drive-tfstate-084519186805/foundation/*"
+      "Resource": "arn:aws:s3:::family-drive-tfstate-363900886572/foundation/*"
     },
     {
       "Sid": "FoundationParameters",
@@ -45,7 +45,7 @@
         "ssm:PutParameter", "ssm:GetParameter", "ssm:GetParameters",
         "ssm:AddTagsToResource", "ssm:ListTagsForResource"
       ],
-      "Resource": "arn:aws:ssm:ap-southeast-1:084519186805:parameter/family-drive/*"
+      "Resource": "arn:aws:ssm:ap-southeast-1:363900886572:parameter/family-drive/*"
     },
     {
       "Sid": "AppRoleBoundary",
@@ -55,7 +55,7 @@
         "iam:CreatePolicyVersion", "iam:DeletePolicyVersion",
         "iam:TagPolicy", "iam:UntagPolicy", "iam:ListPolicyTags"
       ],
-      "Resource": "arn:aws:iam::084519186805:policy/family-drive-boundary"
+      "Resource": "arn:aws:iam::363900886572:policy/family-drive-boundary"
     },
     {
       "Sid": "DescribeParameters",

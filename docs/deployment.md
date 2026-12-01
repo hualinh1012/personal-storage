@@ -3,7 +3,7 @@
 Day-to-day operations, troubleshooting and the end-to-end test checklist for a running Family Drive.
 **Setting it up from scratch** is a separate, step-by-step guide: [docs/guides/setup-from-scratch.md](guides/setup-from-scratch.md).
 
-- **Account:** `084519186805`
+- **Account:** `363900886572`
 - **Region:** `ap-southeast-1` (Singapore)
 - **Project prefix:** `family-drive`
 
@@ -39,7 +39,7 @@ stripping the old pipelines, the first deploy), runs what it can, and checks the
 `application`, then approve. **"Run the foundation pipeline"** is the same with target `foundation`;
 `foundation-then-application` runs both in order. To roll back, give an older commit of `main` as `ref`.
 
-Both stacks keep their state in `s3://family-drive-tfstate-084519186805`:
+Both stacks keep their state in `s3://family-drive-tfstate-363900886572`:
 - the foundation at `foundation/terraform.tfstate`;
 - the app at `family-drive/terraform.tfstate`.
 
@@ -55,8 +55,8 @@ Set up by following the [setup guide](guides/setup-from-scratch.md). Values spec
 | App pipeline role | `CodePipelineStarterTemplate-Terraf-CodePipelineRole-Rlc9BkIMwwfd` |
 | GitHub trigger roles | `family-drive-gh-foundation`, `family-drive-gh-deploy`, `family-drive-gh-destroy` (`ci/iam/github-trigger-roles.sh`) |
 | GitHub repository variables | `AWS_ACCOUNT_ID`, `FOUNDATION_PIPELINE`, `DEPLOY_PIPELINE`, `DESTROY_PIPELINE` (the pipelines' names in the console); optional `SOURCE_ACTION` (the pipelines' source action name, default `CodeConnections`) |
-| Cognito domain | `family-drive-084519186805.auth.ap-southeast-1.amazoncognito.com` |
-| Files bucket | `family-drive-files-084519186805` |
+| Cognito domain | `family-drive-363900886572.auth.ap-southeast-1.amazoncognito.com` |
+| Files bucket | `family-drive-files-363900886572` |
 | Custom domain | `drive.linhwas.dev` (zone `Z04788981R8G05XYQJRR6`, certificate in us-east-1), set as the defaults in `infra/foundation/main.tf`: a value set only in SSM is reset on the next foundation run |
 
 **Required controls on production** (#52, #92). These are what stops an unreviewed change reaching AWS.
@@ -101,7 +101,7 @@ To go back to the CloudFront address, set all three variables back to `""` and m
 
 **Recover an overwritten file, or one deleted outside the app (within 30 days):**
 ```bash
-aws s3api list-object-versions --bucket family-drive-files-084519186805 --prefix "Global/<path>"
+aws s3api list-object-versions --bucket family-drive-files-363900886572 --prefix "Global/<path>"
 ```
 - **Deleted file:** delete its *delete marker* (the newest version, marked `IsLatest` in the `DeleteMarkers` list).
 - **Overwritten file:** copy the older version back over it.
@@ -113,11 +113,11 @@ aws s3api list-object-versions --bucket family-drive-files-084519186805 --prefix
 simulator. Creating a `family-drive-*` role without the boundary must be denied, and with it allowed:
 
 ```bash
-aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::084519186805:role/family-drive-x --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::363900886572:role/family-drive-x --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
 ```
 
 ```bash
-aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::084519186805:role/family-drive-x --context-entries ContextKeyName=iam:PermissionsBoundary,ContextKeyValues=arn:aws:iam::084519186805:policy/family-drive-boundary,ContextKeyType=string --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::363900886572:role/family-drive-x --context-entries ContextKeyName=iam:PermissionsBoundary,ContextKeyValues=arn:aws:iam::363900886572:policy/family-drive-boundary,ContextKeyType=string --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
 ```
 
 The first prints `implicitDeny` for both actions, the second `allowed`. In the console,
@@ -184,7 +184,7 @@ re-run `ci/iam/github-trigger-roles.sh` with the same name (see the script's hea
 
 ## Using the drive
 
-- The drive shows only what's under the **`Global/`** prefix of `family-drive-files-084519186805` (the shared drive, opened by default), for people who have one their own **`Personal/<email>/`** folder, and for trash managers the **`Deleted/`** folder. Click **Home** in the path to switch between them. Those are the only places signed-in users can read or write. Files uploaded elsewhere in the bucket (for example the root) won't appear: move them under `Global/`.
+- The drive shows only what's under the **`Global/`** prefix of `family-drive-files-363900886572` (the shared drive, opened by default), for people who have one their own **`Personal/<email>/`** folder, and for trash managers the **`Deleted/`** folder. Click **Home** in the path to switch between them. Those are the only places signed-in users can read or write. Files uploaded elsewhere in the bucket (for example the root) won't appear: move them under `Global/`.
 - **Access levels** (SSM `/family-drive/access`, ADR 0010): with read-only access to the shared drive, Upload, Import, Create folder, Delete and Move are hidden there, and S3 refuses them anyway. A personal folder is always fully writable by its owner.
 - **Personal folders** are private in the app: only their owner can open them, enforced by IAM (ADR 0009). The account owner still sees them in the S3 console. The folder name is the email in lower case; to give someone files privately, upload them to `Personal/<their email>/` in the console. When someone leaves the allowlist their folder stays in S3, unreachable from the app; delete it in the console if it's no longer needed (versioning keeps deleted files for 30 days).
 - The file browser (Storage Browser) lists, uploads (including large files and folders), creates folders, downloads, copies and deletes. Everyone on the allowlist shares the same files; those with write access can delete them; overwritten files can be recovered for 30 days (see Day-to-day).
@@ -222,15 +222,15 @@ Run after a deploy, ideally in a private window.
   - Delete a file and a folder in `Global/`: they disappear, and appear under Home → `Deleted/Global/…` with ` (deleted …)` in each file's name. The ⋮ menu in `Global/` has no other delete.
   - In `Deleted/` the ⋮ menu offers only Download, Restore, Delete permanently and Empty Deleted.
   - Restore the file: it's back where it was and gone from `Deleted/`. Delete it again, put a file with the same name in its place, and Restore: it's refused with "already at".
-  - Delete permanently a file in `Deleted/`: `aws s3api list-object-versions --bucket family-drive-files-084519186805 --prefix "Deleted/"` no longer lists any version of it.
+  - Delete permanently a file in `Deleted/`: `aws s3api list-object-versions --bucket family-drive-files-363900886572 --prefix "Deleted/"` no longer lists any version of it.
   - Empty Deleted: `Deleted/` is empty, and so is that listing.
   - Delete a file in your personal folder: it lands in `Deleted/Personal/<your email>/`.
   - `Deleted/` shows "Files here are removed for good 30 days after they were deleted." above the list; `Global/` and your personal folder don't.
-  - `aws s3api get-bucket-lifecycle-configuration --bucket family-drive-files-084519186805` lists `expire-deleted-folder` (30 days, noncurrent 1 day) and `remove-deleted-folder-delete-markers`, both with prefix `Deleted/`.
+  - `aws s3api get-bucket-lifecycle-configuration --bucket family-drive-files-363900886572` lists `expire-deleted-folder` (30 days, noncurrent 1 day) and `remove-deleted-folder-delete-markers`, both with prefix `Deleted/`.
 - [ ] **Intelligent-Tiering** (ADR 0013):
   - The same lifecycle listing has `intelligent-tiering-global` and `intelligent-tiering-personal` (transition to `INTELLIGENT_TIERING` at 0 days, prefixes `Global/` and `Personal/`), and nothing transitions `Deleted/`.
-  - `aws s3api list-bucket-intelligent-tiering-configurations --bucket family-drive-files-084519186805` lists none: no archive tiers.
-  - A day or two after the foundation apply, `aws s3api head-object --bucket family-drive-files-084519186805 --key "Global/<a file over 128 KB>"` shows `"StorageClass": "INTELLIGENT_TIERING"`. Download, preview, Move and Copy that file; all work as before.
+  - `aws s3api list-bucket-intelligent-tiering-configurations --bucket family-drive-files-363900886572` lists none: no archive tiers.
+  - A day or two after the foundation apply, `aws s3api head-object --bucket family-drive-files-363900886572 --key "Global/<a file over 128 KB>"` shows `"StorageClass": "INTELLIGENT_TIERING"`. Download, preview, Move and Copy that file; all work as before.
 - [ ] Signed in as someone with write access but no `trash`: Delete still works, Home doesn't list `Deleted/`, and a direct list of `Deleted/` (e.g. `list` from `aws-amplify/storage` in the console) fails with AccessDenied.
 - [ ] **Home** lists `Global/` and `Personal/<your email>/` (and `Deleted/` with `trash`), nothing else. In your personal folder, upload, preview, download, move a file into a subfolder and delete it.
 - [ ] Signed in as A, a direct request for B's folder is denied: in the browser console on the drive, a list of `Personal/<B's email>/` (e.g. with the `list` API from `aws-amplify/storage`) fails with AccessDenied. Or check the role with the IAM policy simulator, setting the `aws:PrincipalTag/email` context key.

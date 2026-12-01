@@ -25,7 +25,7 @@
         "cognito-idp:DescribeIdentityProvider",
         "cognito-idp:ListTagsForResource"
       ],
-      "Resource": "arn:aws:cognito-idp:ap-southeast-1:084519186805:userpool/*"
+      "Resource": "arn:aws:cognito-idp:ap-southeast-1:363900886572:userpool/*"
     },
     {
       "Sid": "CognitoDescribeDomain",
@@ -52,7 +52,7 @@
         "cognito-idp:TagResource",
         "cognito-idp:UntagResource"
       ],
-      "Resource": "arn:aws:cognito-idp:ap-southeast-1:084519186805:userpool/*",
+      "Resource": "arn:aws:cognito-idp:ap-southeast-1:363900886572:userpool/*",
       "Condition": {
         "StringEquals": {
           "aws:ResourceTag/Project": "family-drive"
@@ -68,7 +68,7 @@
         "cognito-identity:GetPrincipalTagAttributeMap",
         "cognito-identity:ListTagsForResource"
       ],
-      "Resource": "arn:aws:cognito-identity:ap-southeast-1:084519186805:identitypool/*"
+      "Resource": "arn:aws:cognito-identity:ap-southeast-1:363900886572:identitypool/*"
     },
     {
       "Sid": "CognitoOwnIdentityPool",
@@ -81,7 +81,7 @@
         "cognito-identity:TagResource",
         "cognito-identity:UntagResource"
       ],
-      "Resource": "arn:aws:cognito-identity:ap-southeast-1:084519186805:identitypool/*",
+      "Resource": "arn:aws:cognito-identity:ap-southeast-1:363900886572:identitypool/*",
       "Condition": {
         "StringEquals": {
           "aws:ResourceTag/Project": "family-drive"
@@ -103,7 +103,7 @@
         "iam:GetRolePolicy",
         "iam:DeleteRolePolicy"
       ],
-      "Resource": "arn:aws:iam::084519186805:role/family-drive-*"
+      "Resource": "arn:aws:iam::363900886572:role/family-drive-*"
     },
     {
       "Sid": "AppRolesOnlyWithBoundary",
@@ -113,10 +113,10 @@
         "iam:PutRolePolicy",
         "iam:PutRolePermissionsBoundary"
       ],
-      "Resource": "arn:aws:iam::084519186805:role/family-drive-*",
+      "Resource": "arn:aws:iam::363900886572:role/family-drive-*",
       "Condition": {
         "StringEquals": {
-          "iam:PermissionsBoundary": "arn:aws:iam::084519186805:policy/family-drive-boundary"
+          "iam:PermissionsBoundary": "arn:aws:iam::363900886572:policy/family-drive-boundary"
         }
       }
     },
@@ -125,22 +125,22 @@
       "Effect": "Allow",
       "Action": "iam:UpdateAssumeRolePolicy",
       "Resource": [
-        "arn:aws:iam::084519186805:role/family-drive-pre-sign-up",
-        "arn:aws:iam::084519186805:role/family-drive-pre-token-generation",
-        "arn:aws:iam::084519186805:role/family-drive-authenticated"
+        "arn:aws:iam::363900886572:role/family-drive-pre-sign-up",
+        "arn:aws:iam::363900886572:role/family-drive-pre-token-generation",
+        "arn:aws:iam::363900886572:role/family-drive-authenticated"
       ]
     },
     {
       "Sid": "AttachOnlyLambdaBasicExecution",
       "Effect": "Allow",
       "Action": "iam:AttachRolePolicy",
-      "Resource": "arn:aws:iam::084519186805:role/family-drive-*",
+      "Resource": "arn:aws:iam::363900886572:role/family-drive-*",
       "Condition": {
         "ArnEquals": {
           "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
         },
         "StringEquals": {
-          "iam:PermissionsBoundary": "arn:aws:iam::084519186805:policy/family-drive-boundary"
+          "iam:PermissionsBoundary": "arn:aws:iam::363900886572:policy/family-drive-boundary"
         }
       }
     },
@@ -148,7 +148,7 @@
       "Sid": "DetachLambdaBasicExecution",
       "Effect": "Allow",
       "Action": "iam:DetachRolePolicy",
-      "Resource": "arn:aws:iam::084519186805:role/family-drive-*",
+      "Resource": "arn:aws:iam::363900886572:role/family-drive-*",
       "Condition": {
         "ArnEquals": {
           "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
@@ -160,8 +160,8 @@
       "Effect": "Allow",
       "Action": "iam:PassRole",
       "Resource": [
-        "arn:aws:iam::084519186805:role/family-drive-pre-sign-up",
-        "arn:aws:iam::084519186805:role/family-drive-pre-token-generation"
+        "arn:aws:iam::363900886572:role/family-drive-pre-sign-up",
+        "arn:aws:iam::363900886572:role/family-drive-pre-token-generation"
       ],
       "Condition": {
         "StringEquals": {
@@ -173,7 +173,7 @@
       "Sid": "PassIdentityPoolRole",
       "Effect": "Allow",
       "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::084519186805:role/family-drive-authenticated"
+      "Resource": "arn:aws:iam::363900886572:role/family-drive-authenticated"
     },
     {
       "Sid": "NeverLiftTheBoundary",
@@ -194,7 +194,7 @@
       "Resource": "*",
       "Condition": {
         "StringNotEquals": {
-          "iam:PermissionsBoundary": "arn:aws:iam::084519186805:policy/family-drive-boundary"
+          "iam:PermissionsBoundary": "arn:aws:iam::363900886572:policy/family-drive-boundary"
         }
       }
     },
@@ -207,7 +207,7 @@
         "iam:DeletePolicyVersion",
         "iam:SetDefaultPolicyVersion"
       ],
-      "Resource": "arn:aws:iam::084519186805:policy/family-drive-boundary"
+      "Resource": "arn:aws:iam::363900886572:policy/family-drive-boundary"
     }
   ]
 }
