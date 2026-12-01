@@ -1,2 +1,2 @@
-# The factory maintainer owns this product's factory policy (BR-17).
-/factory-policy.yaml @hualinh1012
+# The factory maintainer owns this product's factory files, its policy included (BR-17).
+/.factory/ @hualinh1012

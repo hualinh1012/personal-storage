@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live as GitHub issues on `hualinh1012/personal-storage`. Use the `gh` CLI for all operations.
 
-**In factory step runs:** read with `gh issue view <n> --json number,title,body,labels,comments` and comment with `gh issue comment <n> --body-file <file>`. Never create, label, assign or close issues: end the run with `result.json`, and the factory's step worker does the rest. The commands below are for people and interactive sessions.
+**In factory step runs:** follow [`.factory/issue-tracker.md`](../../.factory/issue-tracker.md) instead: read only, never comment, create, label, assign or close issues, and end the run with `result.json`. The commands below are for people and interactive sessions.
 
 ## Conventions
 

@@ -1,7 +1,7 @@
 # Factory workspace facts for this product (factory workspace contract v2).
 # Single-repo product: this repo is its own workspace (`path: .`).
 contract_version: 2
-factory_version: v0.2.0          # pending: the factory has no v0.2.0 tag yet, so bootstrap warns until it does
+factory_version: v0.2.0          # pending: the factory has no v0.2.0 tag yet (v0.1.0 predates the .factory/ layout), so bootstrap warns until it does
 product: personal-storage
 tracker:
   type: github
@@ -16,6 +16,13 @@ deploy:
     --json status,conclusion -q '.[0].status + "/" + .[0].conclusion')" = "completed/success"
     && curl -fsS -o /dev/null https://drive.linhwas.dev/
     && curl -fsS -o /dev/null https://drive.linhwas.dev/config.json
+# Agents never edit these; a ticket that needs them goes to ready-for-human. The retained data stack
+# (ADR 0004), pipeline IAM, and the IAM security boundary (AGENTS.md "Architecture in brief").
+protected:
+  - "infra/foundation/**"
+  - "ci/iam/**"
+  - "infra/identity.tf"
+  - "infra/auth.tf"
 repos:
   - name: personal-storage
     path: .

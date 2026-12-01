@@ -174,16 +174,6 @@ The project uses Matt Pocock's skills (`mattpocock-skills`), not superpowers (tu
 - **`docs/agents/`**: where issues live and how they're labelled, written by
   `/setup-matt-pocock-skills`.
 
-## Development factory
-
-This repo is a single-repo product in the development factory: it is its own workspace. `repos.yaml`
-lists its commands and the deploy check, and `factory-policy.yaml` (owned by the factory maintainer)
-sets how much the factory does on its own; a person merges and deploys. Factory pull requests target
-`develop` (`branch` in `repos.yaml`); `main` is the `release_branch`. The factory's rules come
-first; this file may only tighten them. In factory runs, agents never edit the workspace files
-(`repos.yaml`, `factory-policy.yaml`, `CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`,
-`docs/agents/**`) or anything under `.github/**`: a change there is a human ticket.
-
 ## Agent skills
 
 ### Issue tracker
@@ -192,7 +182,7 @@ Issues and specs are GitHub issues on `hualinh1012/personal-storage`, managed wi
 
 ### Triage labels
 
-The five triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) plus every factory status and size. See `docs/agents/triage-labels.md`.
+The five triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) plus every factory status and size. See `.factory/labels.md`.
 
 ### Domain docs
 
