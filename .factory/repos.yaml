@@ -1,7 +1,7 @@
 # Factory workspace facts for this product (factory workspace contract v2).
 # Single-repo product: this repo is its own workspace (`path: .`).
 contract_version: 2
-factory_version: v0.2.0          # pending: the factory has no v0.2.0 tag yet, so bootstrap warns until it does
+factory_version: v0.2.0
 product: personal-storage
 tracker:
   type: github
@@ -16,6 +16,9 @@ deploy:
     --json status,conclusion -q '.[0].status + "/" + .[0].conclusion')" = "completed/success"
     && curl -fsS -o /dev/null https://drive.linhwas.dev/
     && curl -fsS -o /dev/null https://drive.linhwas.dev/config.json
+# The Matt Pocock skills read the triage labels in docs/agents/, so the factory reads the same table.
+agents:
+  labels: docs/agents/triage-labels.md
 repos:
   - name: personal-storage
     path: .
@@ -24,6 +27,8 @@ repos:
     # with a merge commit and runs Deploy app from main. No release or hotfix branches.
     branch: develop
     release_branch: main
+    # Pipeline IAM (what CodePipeline and the GitHub trigger roles may do) is human work.
+    protected: ["ci/iam/**"]
     # The same checks as .github/workflows/ci.yml, run from the repo root.
     commands:
       test: >-
@@ -34,6 +39,9 @@ repos:
         npm --prefix functions/allowlist ci && npm --prefix functions/allowlist run lint
         && npm --prefix web ci && npm --prefix web run lint
         && terraform fmt -check -recursive infra
+        && trivy config --skip-check-update --skip-version-check --severity HIGH,CRITICAL --exit-code 1 infra
+        && git ls-files -z '*.sh' | xargs -0 shellcheck
+        && actionlint
       e2e: >-
         npm --prefix functions/allowlist ci && npm --prefix functions/allowlist run build
         && npm --prefix web ci && npm --prefix web run build
