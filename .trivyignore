@@ -1,0 +1,14 @@
+# Accepted CVEs for the dependency scan (ci.yml, job vuln-scan). Trivy reads this file from the
+# repo root by default. How and when to add an entry: docs/security/vulnerability-scanning.md.
+#
+# Every entry has a comment line above it (the reason, who accepted it and when) and an
+# expiry. After the expiry the CVE is reported again and fails the check, which forces a
+# re-review. Example:
+#
+#   # lodash prototype pollution: only reached from a build tool, never in the browser. Accepted by <owner>, 2026-12-04.
+#   CVE-2020-8203 exp:2027-03-01
+#
+# Misconfigurations found by the IaC scan are not listed here: they are suppressed next to
+# the resource in the Terraform (#trivy:ignore:<ID>:exp:<date>, with the reason above it).
+#
+# No accepted CVEs.

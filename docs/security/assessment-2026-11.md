@@ -405,6 +405,10 @@ Reported but not failing (low and medium): no access logging on the buckets or C
 no versioning on the web bucket (it only holds the build), unencrypted Lambda log groups and no
 X-Ray tracing on the trigger Lambdas. To run it locally: `trivy config infra`.
 
+**Continuous scanning (#22):** the CVE baseline above is a dated record. `ci.yml` now also scans
+both lockfiles for CVEs, and both scans report to GitHub code scanning; reading a failing scan,
+exceptions and runtime currency are in [vulnerability-scanning.md](vulnerability-scanning.md).
+
 ### Detection and recovery
 
 S5. Recovery today: versioning (30 days) for files; `Deleted/` for in-app deletes (30 days);
