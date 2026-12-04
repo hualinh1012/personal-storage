@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { googleImportConfig, loadConfig, toAmplifyOutputs, type AppConfig } from "../src/config";
+import { googleImportConfig, loadConfig, parseConfig, toAmplifyOutputs, type AppConfig, type RawConfig } from "../src/config";
 
-const c: AppConfig = {
+const raw: RawConfig = {
   region: "ap-southeast-1",
   userPoolId: "ap-southeast-1_abc123",
   userPoolClientId: "client123",
@@ -9,6 +9,22 @@ const c: AppConfig = {
   identityPoolId: "ap-southeast-1:00000000-0000-0000-0000-000000000000",
   filesBucket: "family-drive-files",
   appUrl: "https://d111111abcdef8.cloudfront.net",
+  googleClientId: "123-abc.apps.googleusercontent.com",
+  googleApiKey: "AIzaTestKey",
+  googleProjectNumber: "123",
+  deletedRetentionDays: "30",
+};
+
+const c: AppConfig = {
+  region: raw.region,
+  userPoolId: raw.userPoolId,
+  userPoolClientId: raw.userPoolClientId,
+  cognitoDomain: raw.cognitoDomain,
+  identityPoolId: raw.identityPoolId,
+  filesBucket: raw.filesBucket,
+  appUrl: raw.appUrl,
+  googleImport: { clientId: raw.googleClientId, apiKey: raw.googleApiKey, projectNumber: raw.googleProjectNumber },
+  deletedRetentionDays: 30,
 };
 
 describe("toAmplifyOutputs", () => {
@@ -43,8 +59,8 @@ describe("toAmplifyOutputs", () => {
 describe("loadConfig", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("fetches /config.json", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => c });
+  it("fetches /config.json and returns it parsed", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => raw });
     vi.stubGlobal("fetch", fetchMock);
     await expect(loadConfig()).resolves.toEqual(c);
     expect(fetchMock).toHaveBeenCalledWith("/config.json", { cache: "no-store" });
@@ -64,54 +80,61 @@ describe("loadConfig", () => {
   });
 
   it("names a missing or empty key", async () => {
-    const { userPoolId: _omit, ...missing } = c;
+    const { userPoolId: _omit, ...missing } = raw;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => missing }));
     await expect(loadConfig()).rejects.toThrow("config.json is missing userPoolId");
 
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...c, filesBucket: "" }) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...raw, filesBucket: "" }) }));
     await expect(loadConfig()).rejects.toThrow("config.json is missing filesBucket");
   });
 });
 
-describe("googleImportConfig", () => {
-  const google = {
-    googleClientId: "123-abc.apps.googleusercontent.com",
-    googleApiKey: "AIzaTestKey",
-    googleProjectNumber: "123",
-  };
+describe("parseConfig", () => {
+  it("requires every key, including the Google and retention ones", () => {
+    for (const key of Object.keys(raw) as (keyof RawConfig)[]) {
+      const { [key]: _omit, ...missing } = raw;
+      expect(() => parseConfig(missing)).toThrow(`config.json is missing ${key}`);
+      expect(() => parseConfig({ ...raw, [key]: "" })).toThrow(`config.json is missing ${key}`);
+    }
+  });
 
+  it("rejects a body that isn't an object", () => {
+    expect(() => parseConfig(null)).toThrow("config.json is missing region");
+    expect(() => parseConfig("x")).toThrow("config.json is missing region");
+  });
+
+  it("sets googleImport to null while any Google value is CHANGE_ME", () => {
+    expect(parseConfig({ ...raw, googleApiKey: "CHANGE_ME" }).googleImport).toBeNull();
+  });
+
+  it("parses the retention days, and an invalid number means no note rather than an error", () => {
+    expect(parseConfig(raw).deletedRetentionDays).toBe(30);
+    expect(parseConfig({ ...raw, deletedRetentionDays: "abc" }).deletedRetentionDays).toBeNull();
+    expect(parseConfig({ ...raw, deletedRetentionDays: "0" }).deletedRetentionDays).toBeNull();
+  });
+
+  it("drops keys that aren't in the manifest", () => {
+    expect(parseConfig({ ...raw, extra: "x" })).toEqual(c);
+  });
+});
+
+describe("googleImportConfig", () => {
   it("returns the Google values when all are set", () => {
-    expect(googleImportConfig({ ...c, ...google })).toEqual({
-      clientId: google.googleClientId,
-      apiKey: google.googleApiKey,
-      projectNumber: google.googleProjectNumber,
+    expect(googleImportConfig(raw)).toEqual({
+      clientId: raw.googleClientId,
+      apiKey: raw.googleApiKey,
+      projectNumber: raw.googleProjectNumber,
     });
   });
 
   it("is null when any value is the CHANGE_ME placeholder", () => {
-    for (const key of Object.keys(google) as (keyof typeof google)[]) {
-      expect(googleImportConfig({ ...c, ...google, [key]: "CHANGE_ME" })).toBeNull();
+    for (const key of ["googleClientId", "googleApiKey", "googleProjectNumber"] as const) {
+      expect(googleImportConfig({ ...raw, [key]: "CHANGE_ME" })).toBeNull();
     }
   });
 
-  it("is null when any value is missing or empty (e.g. a config.json from before the import)", () => {
-    expect(googleImportConfig(c)).toBeNull();
-    expect(googleImportConfig({ ...c, ...google, googleApiKey: "" })).toBeNull();
-    expect(googleImportConfig({ ...c, ...google, googleProjectNumber: "  " })).toBeNull();
-  });
-});
-
-describe("loadConfig with Google values", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("doesn't require them, so a missing Google setup never stops the drive", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => c }));
-    await expect(loadConfig()).resolves.toEqual(c);
-  });
-
-  it("passes them through when present", async () => {
-    const withGoogle = { ...c, googleClientId: "id", googleApiKey: "CHANGE_ME", googleProjectNumber: "1" };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => withGoogle }));
-    await expect(loadConfig()).resolves.toEqual(withGoogle);
+  it("is null when any value is blank", () => {
+    expect(googleImportConfig({ ...raw, googleApiKey: "" })).toBeNull();
+    expect(googleImportConfig({ ...raw, googleProjectNumber: "  " })).toBeNull();
   });
 });
