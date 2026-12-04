@@ -102,7 +102,8 @@ resources by name. Rules in [`infra/CLAUDE.md`](infra/CLAUDE.md).
 is only a client library, with no Amplify backend tooling.
 
 **Pull-request checks** (GitHub Actions, `.github/workflows/ci.yml`, no AWS access): lint,
-type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, a Trivy IaC scan
+type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, the SSM-list
+check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `infra/foundation/ssm.tf`), a Trivy IaC scan
 of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), ShellCheck on
 every `*.sh` and actionlint on the workflows. Dependabot
 (`.github/dependabot.yml`) opens weekly update PRs for the pinned actions and both packages; the

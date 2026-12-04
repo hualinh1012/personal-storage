@@ -25,6 +25,8 @@ stacks, pipelines) and the feature docs' AWS sections.
   never overwrites real values. `deleted_retention_days` and the custom domain's three
   (`custom_domain`, `certificate_arn`, `hosted_zone_id`) are Terraform-owned instead: change the
   foundation variables in `foundation/main.tf`, never the parameters.
+- A new SSM parameter in `foundation/ssm.tf` also goes in `import_existing()`'s list in
+  `foundation/bootstrap.sh`; `ci/check-ssm-list.sh` fails CI otherwise.
 
 ## Rules that must not break
 
