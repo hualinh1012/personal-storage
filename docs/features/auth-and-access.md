@@ -101,16 +101,19 @@ A missing or unexpected tag fails every condition that tests it, so the fallback
 |---|---|---|---|---|
 | `ListDriveFolder` | `s3:ListBucket` | bucket | `s3:prefix` like `Global/`, `Global/*` | Listing the shared drive (everyone) |
 | `ReadDriveObjects` | `s3:GetObject` | `Global/*` | none | Download and preview (everyone) |
-| `WriteDriveObjects` | `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` | `Global/*` | `aws:PrincipalTag/global_access` = `write` | Upload, create folder, Move, Delete's move to `Deleted/`, Google import |
-| `ListOwnPersonalFolder` | `s3:ListBucket` | bucket | `s3:prefix` like `Personal/${aws:PrincipalTag/email}/`, `…/*`, and `personal` = `yes` | Listing your own folder |
-| `ManageOwnPersonalObjects` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` | `Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | Everything in your own folder |
+| `WriteDriveObjects` | `s3:GetObjectVersion`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` | `Global/*` | `aws:PrincipalTag/global_access` = `write` | Upload, create folder, Move, Delete's move to `Deleted/`, Google import, restoring an earlier version |
+| `ListDriveVersions` | `s3:ListBucketVersions` | bucket | `s3:prefix` like `Global/`, `Global/*`, and `global_access` = `write` | Listing a shared file's earlier versions (ADR 0020) |
+| `ListOwnPersonalFolder` | `s3:ListBucket`, `s3:ListBucketVersions` | bucket | `s3:prefix` like `Personal/${aws:PrincipalTag/email}/`, `…/*`, and `personal` = `yes` | Listing your own folder and its files' versions |
+| `ManageOwnPersonalObjects` | `s3:GetObject`, `s3:GetObjectVersion`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` | `Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | Everything in your own folder, including restoring an earlier version |
 | `MoveSharedFilesToDeleted` | `s3:PutObject` | `Deleted/Global/*` | `global_access` = `write` | Delete in `Global/` (copy into `Deleted/`) |
 | `MoveOwnPersonalFilesToDeleted` | `s3:PutObject` | `Deleted/Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | Delete in your own folder |
 | `ListDeletedFolder` | `s3:ListBucket`, `s3:ListBucketVersions` | bucket | `s3:prefix` like `Deleted/`, `Deleted/*`, and `trash` = `yes` | Showing `Deleted/`, finding every version to purge |
 | `ManageDeletedObjects` | `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Deleted/*` | `trash` = `yes` | Restore, Delete permanently, Empty Deleted |
 
 `s3:PutObject` also covers `CreateMultipartUpload`, `UploadPart` and `CompleteMultipartUpload`,
-and `CopyObject` needs `GetObject` on the source and `PutObject` on the destination. In
+and `CopyObject` needs `GetObject` on the source and `PutObject` on the destination (from a
+`?versionId=` source, `GetObjectVersion`: how restoring a version works). Nothing grants
+`s3:DeleteObjectVersion` outside `Deleted/`. In
 Terraform, `$${…}` keeps the IAM policy variable literal.
 
 The role's trust policy (`data.aws_iam_policy_document.authenticated_assume`) lets only
@@ -129,6 +132,7 @@ The role's trust policy (`data.aws_iam_policy_document.authenticated_assume`) le
 | Home lists `Deleted/` only with `trash` | `listDriveLocations()` | `ListDeletedFolder`, `ManageDeletedObjects` |
 | Home never lists other people's folders | `listDriveLocations()` (replaces the adapter's `listLocations`) | No statement allows `Personal/<someone else>/` |
 | Restore refuses targets the person can't write | `canWriteAt()` in `web/src/locationPolicy.ts` | the `Global/` and personal statements |
+| Earlier versions listed and restored only where `restoreVersions` (= `write`) | `locationPolicy().restoreVersions` | `ListDriveVersions`, `ListOwnPersonalFolder`, and `GetObjectVersion` in the write statements |
 
 ## 4. Flows
 
@@ -379,7 +383,7 @@ A new S3 or logs permission for one of these roles works only if the boundary al
 - **Token lifetimes:** ID and access 60 minutes, refresh 30 days.
 - **Triggers:** pre sign-up; pre token generation with `lambda_version = "V1_0"`.
 - **Lambdas:** `nodejs22.x`, handlers `preSignUp.handler` / `preTokenGeneration.handler`,
-  default 128 MB and 3 s timeout, logs kept 14 days.
+  default 128 MB and 3 s timeout. Logs: pre sign-up kept 14 days, pre token generation 90 days.
 - **Identity Pool:** authenticated identities only, one provider (the user pool endpoint and
   app client) with `server_side_token_check = true`, principal tags `email`, `global_access`,
   `personal`, `trash` with `use_defaults = false`.
@@ -403,6 +407,7 @@ A new S3 or logs permission for one of these roles works only if the boundary al
 | Where | What you see |
 |---|---|
 | CloudWatch Logs `/aws/lambda/family-drive-pre-sign-up` and `/aws/lambda/family-drive-pre-token-generation` | A thrown `ACCESS_DENIED` for each refusal; "access levels are not valid JSON" and other parser errors when `ACCESS_LEVELS` is broken |
+| CloudWatch Logs `/aws/lambda/family-drive-pre-token-generation` | One usage line per allowed token issue: `{"event":"token","email":"…","source":"…"}` (ADR 0019). No line for a denied sign-in; never a token, claim value or file name. Counted with the query in [deployment.md](../deployment.md#day-to-day) |
 | Redirect URL in the browser | `error_description=…ACCESS_DENIED.` → access-denied page; any other `error_description` (e.g. Google's `redirect_uri_mismatch`) is a setup problem |
 | CloudTrail | `GetId`, `GetCredentialsForIdentity` (Cognito Identity), `AssumeRoleWithWebIdentity` (STS) with the session tags |
 | S3 responses | `AccessDenied` when the session tags don't allow a request |
@@ -473,7 +478,7 @@ Extensions → Lambda triggers); Cognito → Identity pools → `family-drive` �
 ## 8. Testing
 
 - **Unit tests:** `npm test --prefix functions/allowlist` (allowlist parsing, access parsing and
-  claims, both handlers including refresh denial and malformed `ACCESS_LEVELS`) and
+  claims, the usage line on allow and its absence on deny, both handlers including refresh denial and malformed `ACCESS_LEVELS`) and
   `npm test --prefix web` (`access`, `authErrors`, `session`, `config`, `locationPolicy`).
 - **Terraform:** `terraform -chdir=infra validate` (offline); `terraform plan` exercises the
   preconditions against the real SSM values.
@@ -493,4 +498,5 @@ Extensions → Lambda triggers); Cognito → Identity pools → `family-drive` �
 - [ADR 0009](../adr/0009-personal-folders-keyed-by-email.md): personal folders keyed by the `email` principal tag.
 - [ADR 0010](../adr/0010-per-person-access-levels-in-ssm.md): per-person access levels in SSM, enforced by session tags.
 - [ADR 0011](../adr/0011-delete-moves-to-a-deleted-folder.md): the `trash` flag and the `Deleted/` statements.
-- Tickets: #14 (personal folders), #15 (access levels), #24 (Deleted folder), #26 (this doc).
+- [ADR 0019](../adr/0019-usage-line-in-the-token-trigger.md): one usage line per token issue, kept 90 days.
+- Tickets: #14 (personal folders), #15 (access levels), #24 (Deleted folder), #26 (this doc), #99 (usage line).

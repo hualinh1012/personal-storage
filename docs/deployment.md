@@ -86,6 +86,16 @@ When adding someone, also give them an entry in `/family-drive/access` if they n
 
 **Change someone's access level:** edit `/family-drive/access` ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)) and re-run the app pipeline. It takes effect at their next token refresh, within about 2 hours, or at once when they sign out and back in.
 
+**Count active family members:** each token issue writes one line `{"event":"token","email":"…","source":"…"}` to `/aws/lambda/family-drive-pre-token-generation` (ADR 0019). Those logs keep **90 days**, so the query covers at most about three months. In CloudWatch, `ap-southeast-1`, open **Logs Insights**, select that log group, set the time range to the month, and run:
+
+```
+filter @message like /"event":"token"/
+| parse @message /"email":"(?<email>[^"]+)"/
+| stats count_distinct(email) as active_members
+```
+
+Brief measure M3 needs at least 2. For who was active, use `... | stats count(*) as token_issues by email` instead.
+
 **Recover a deleted file:** Delete in the app moves files to the **Deleted** folder. Someone with `trash` opens Home → `Deleted/`, selects the file and uses **Restore** in the ⋮ menu. Files there stay until someone deletes them permanently or empties Deleted, or for **30 days**, after which S3 removes them with every version (ADR 0012).
 
 **Change how long Deleted keeps files:** edit `deleted_retention_days` in `infra/foundation/main.tf` and push. Approve the foundation, then the app: the app runs after the foundation, so the note in `Deleted/` shows the new number. A shorter value also applies to files already there.
@@ -175,7 +185,7 @@ re-run `ci/iam/github-trigger-roles.sh` with the same name (see the script's hea
 | `AccessDenied … iam:CreateRole` / `iam:PutRolePolicy` / `iam:AttachRolePolicy` on a `family-drive-*` role | The role doesn't set `permissions_boundary = local.permissions_boundary`, or the policy attached to the pipeline role is older than the code | Set the boundary on the role; re-attach the current `ci/iam/app-pipeline-policy.json`. |
 | Attaching the app pipeline policy fails: `Your policy exceeds the non-whitespace character limit of 10240` | The old single inline policy plus the starter template's inline policy exceed IAM's inline limit for one role | Use the two managed policies: `bash ci/iam/attach-app-policies.sh <app-pipeline-role>` (it also removes the old inline one). |
 | A permission added to an app role has no effect (AccessDenied in the app) | The boundary `family-drive-boundary` doesn't allow it (#53) | Widen `infra/foundation/boundary.tf`, run the foundation pipeline, then the app pipeline. |
-| `Node >= 26 required` | The Commands image has an older Node | Add the Node 26 install lines from the setup guide (§7.1) to the pipeline's commands. |
+| `Node >= 24.15 required` | The Commands image has an older Node | Install a newer Node in the commands before running the script, e.g. `npm install -g n && n 24 && hash -r`. |
 | Google shows `redirect_uri_mismatch` | [Setup step 8](guides/setup-from-scratch.md#step-8-finish-google-sign-in) not done, or the Cognito domain changed after the app was recreated | Add the current `https://<cognito_domain>/oauth2/idpresponse` ([setup step 8](guides/setup-from-scratch.md#step-8-finish-google-sign-in)). Google's error details page shows the exact URI it received. |
 | Google says the account can't access the app (consent screen in Testing) | The account isn't a test user | Add it under **Test users** ([setup step 5](guides/setup-from-scratch.md#step-5-google-oauth-client-and-consent-screen); publishing isn't an option once Google Drive import is set up). |
 | Import from Google Drive: `Error 400: origin_mismatch` | The site isn't an **Authorized JavaScript origin** on the OAuth client | Add `https://<id>.cloudfront.net` exactly, no trailing slash ([setup step 10](guides/setup-from-scratch.md#step-10-optional-google-drive-import)). |

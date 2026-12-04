@@ -59,7 +59,7 @@ bash ci/tf-init.sh                                 # real init of infra/ against
 
 The linter is oxlint, not ESLint: TypeScript 7 has no compiler API for typescript-eslint
 ([ADR 0016](docs/adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)). The Lambdas run
-on `nodejs22.x`; the web build, the tests and the deploy pipeline need Node ≥ 26
+on `nodejs22.x`; the web build, the tests and the deploy pipeline need Node ≥ 24.15
 (`ci/app-env.sh` enforces it).
 
 ## Architecture in brief
@@ -173,16 +173,6 @@ The project uses Matt Pocock's skills (`mattpocock-skills`), not superpowers (tu
 - **Specs and plans are tickets in the issue tracker**, not files in `docs/`.
 - **`docs/agents/`**: where issues live and how they're labelled, written by
   `/setup-matt-pocock-skills`.
-
-## Development factory
-
-This repo is a single-repo product in the development factory: it is its own workspace. `repos.yaml`
-lists its commands and the deploy check, and `factory-policy.yaml` (owned by the factory maintainer)
-sets how much the factory does on its own; a person merges and deploys. Factory pull requests target
-`develop` (`branch` in `repos.yaml`); `main` is the `release_branch`. The factory's rules come
-first; this file may only tighten them. In factory runs, agents never edit the workspace files
-(`repos.yaml`, `factory-policy.yaml`, `CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`,
-`docs/agents/**`) or anything under `.github/**`: a change there is a human ticket.
 
 ## Agent skills
 
