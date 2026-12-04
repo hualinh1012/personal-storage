@@ -180,7 +180,7 @@ the list keeps its full width under it.
   #39), loaded on first call so it stays out of the main bundle, credentials from
   `fetchAuthSession`, multipart above 8 MB.
 - `toStorageError` turns every SDK failure into one `DriveStorageError` (`kind` NotFound,
-  AccessDenied, Aborted or Other), keeping S3's wording as the reason people see. `isNotFound` is
+  AccessDenied, InvalidObjectState, Aborted or Other), keeping S3's wording as the reason people see. `isNotFound` is
   the one not-found rule.
 - `memoryStorage.ts` is a versioned in-memory bucket: the tests' fake and the playground's single
   source of state.
@@ -191,6 +191,27 @@ the list keeps its full width under it.
   `isLatest` and `deleteMarker`; it matches by prefix, so callers filter by `key`.
   `restoreVersion` copies a version on top of its key (no request for the latest; a delete
   marker is refused).
+- Deep Archive (#128, for the Archived folder of #125): `copy(source, destination,
+  { storageClass: "DEEP_ARCHIVE" })` archives (CopyObject with `StorageClass`; without the option
+  a copy is STANDARD, whatever the source's class). `retrieve(key, { days, tier })` is
+  RestoreObject, named Retrieve so it isn't confused with the Deleted folder's Restore or
+  `restoreVersion`; asking again while one runs resolves (S3's 409 `RestoreAlreadyInProgress`),
+  asking on a ready copy extends it. `archiveStatus(key)` reads HeadObject's `StorageClass` and
+  `x-amz-restore` (`parseRestore`) into `{ storageClass, retrieval? }`, where `retrieval` is
+  in-progress or ready until a date. `listFolder` asks for `OptionalObjectAttributes:
+  ["RestoreStatus"]` and fills the same `storageClass` and `retrieval` on each file.
+- S3 answers a read or copy of an un-retrieved Deep Archive object with **403
+  InvalidObjectState**. `toStorageError` checks that name **before** the 403 rule, so it becomes
+  kind `InvalidObjectState` (`isNotRetrieved`), not AccessDenied. Retrieving an object that isn't
+  archived gets the same kind.
+- The files bucket's CORS (`infra/storage.tf`) exposes `x-amz-restore` and `x-amz-storage-class`;
+  without them the browser hides both and `archiveStatus` would always say STANDARD. RestoreObject
+  is a `POST` with checksum headers, which `allowed_methods` and `allowed_headers = ["*"]` cover.
+- The memory adapter models the same: `storageClass` per object, and a retrieval that is ready
+  after `retrievalDelay(tier)` (default Bulk 48 h, Standard 12 h) and readable until it expires,
+  computed from its `now()`, so tests use a fake clock. The playground uses a 5 s delay, answers
+  HEAD with both headers and GET of an un-retrieved object with 403 InvalidObjectState, and seeds
+  `Archived/Global/linh/wedding video 2019.mp4`, which no location lists until #127.
 - A new S3 operation goes into the interface, both adapters and the contract. Its IAM is in
   `infra/identity.tf`.
 
