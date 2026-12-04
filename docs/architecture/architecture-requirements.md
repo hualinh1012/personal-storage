@@ -76,7 +76,7 @@ says how changes are checked against this document.
 
 | ID | Requirement | Measure | Delivered by | Status |
 |---|---|---|---|---|
-| NFR-A1 | Every file is always readable at once. | No archive storage class or archive tier | ADR 0013 | Met |
+| NFR-A1 | Every file outside the Archived folder is always readable at once. | No archive storage class or archive tier outside `Archived/` | ADR 0013, ADR 0022 | Met |
 | NFR-A2 | Rebuilding the app never touches the files or settings. | App stack destroy and redeploy keeps the foundation | ADR 0004 | Met |
 | NFR-A3 | Mistakes are recoverable for 30 days. | Versioning + Deleted folder | ADR 0006, 0011, 0012 | Met |
 | NFR-A4 | The files survive loss of the bucket or the account. | Independent backup | #54 | Accepted gap (cost) |

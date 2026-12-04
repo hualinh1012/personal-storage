@@ -11,6 +11,7 @@ A **location** is a top-level place in the files bucket that Storage Browser ope
 |---|---|---|---|
 | **Shared drive** | `shared` | `Global/` | Everyone on the allowlist (reads); writers change it |
 | **Personal folder** | `personal` | `Personal/<email>/` (lower-cased, ADR 0009) | Only its owner, with the `personal` flag |
+| **Archived folder** | `archived` | `Archived/` (`Archived/Global/…`, `Archived/Personal/<email>/…`; ADR 0022) | Readers of the shared drive see its archived part; owners with `personal` see theirs |
 | **Deleted folder** | `deleted` | `Deleted/` (ADR 0011) | Only people with the `trash` flag |
 | (anything else) | `other` | e.g. someone else's personal folder | Nobody, through the app |
 
@@ -36,10 +37,25 @@ Unlisted allowlisted people get read-only shared drive and nothing else.
 (list, download), `write` (upload, create folder, copy into, import, edit), `move` (Move, and
 Delete, which moves to the Deleted folder), `manageDeleted` (Restore, Delete permanently,
 Empty Deleted), `restoreVersions` (list a file's earlier versions and restore one; exactly where
-`write` is, never in the Deleted folder). Display only: IAM session tags are the boundary.
+`write` is, never in the Deleted folder), `archive` (Archive a file; exactly where `move` is, in the
+shared drive and one's own personal folder), `manageArchived` (Retrieve and Unarchive in the Archived
+folder; exactly where `write` is on the original location). Display only: IAM session tags are the boundary.
 
 **Location policy**: `web/src/locationPolicy.ts`, the one browser-side mirror of the IAM
 policy in `infra/identity.tf` (issue #38).
+
+## Archiving
+
+**Archive**: copy a file into the Archived folder in S3 Glacier Deep Archive, then delete the original (ADR 0022).
+
+**Retrieve**: ask S3 to restore an archived file for 7 days (Bulk tier, about 48 hours). Until it is
+retrieved, the file can't be downloaded, previewed, copied, moved or deleted.
+
+**Unarchive**: copy a retrieved file back to its original place, then delete the archived copy.
+
+_Avoid:_ "restore" for Retrieve, because **Restore** already means bringing a file back from the
+Deleted folder or an earlier version; "Glacier", "cold storage" and "freeze" in UI text; "archive
+tier" for the Archived folder, because Intelligent-Tiering's archive tiers are a different thing.
 
 ## Recovery
 
