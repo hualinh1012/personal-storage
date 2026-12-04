@@ -168,7 +168,7 @@ export const mockSetup = (access: Access, memory: MemoryDriveStorage) => ({
 const isMockBucket = (url: URL) => url.hostname.includes(MOCK_BUCKET);
 
 /** S3's `x-amz-restore` header for a retrieval. */
-export const restoreHeader = (r: Retrieval): string =>
+const restoreHeader =(r: Retrieval): string =>
   r.state === "in-progress" ? 'ongoing-request="true"' : `ongoing-request="false", expiry-date="${r.until.toUTCString()}"`;
 
 /** An S3 HEAD/GET answer for the mock bucket, from the in-memory drive. */
