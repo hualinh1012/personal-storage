@@ -13,7 +13,7 @@ There are two Terraform stacks and three pipelines.
 
 | Stack | Folder | Holds | Lifetime |
 |---|---|---|---|
-| **Foundation** | `infra/foundation/` | Terraform state bucket, files bucket (the family's files), SSM parameters | **Retained.** Every resource has `prevent_destroy`. |
+| **Foundation** | `infra/foundation/` | Terraform state bucket, files bucket (the family's files), SSM parameters, the monthly cost budget | **Retained.** Every resource has `prevent_destroy`. |
 | **App** | `infra/` | Cognito + Google sign-in, allowlist Lambdas, Identity Pool, CloudFront, web bucket, files bucket CORS rule | **Disposable.** Can be destroyed and recreated. |
 
 | Pipeline | Runs | Started by (GitHub Actions) |
@@ -117,6 +117,8 @@ aws s3api list-object-versions --bucket family-drive-files-084519186805 --prefix
 - **Overwritten file:** copy the older version back over it.
 - **Deleted permanently or emptied from Deleted:** every version under `Deleted/` is gone and can't be recovered.
 
+**Cost alert:** the foundation has an AWS budget of `monthly_budget_usd` (default $2) a month that emails `/family-drive/budget_alert_email` at 100% of actual and of forecast spend. Set the address (`aws ssm put-parameter --overwrite --name /family-drive/budget_alert_email --value 'you@gmail.com'`), then run the foundation pipeline; until then there are no notifications. Check: `aws budgets describe-notifications-for-budget --account-id <account> --budget-name family-drive-monthly` lists two notifications.
+
 **Storage cost:** files under `Global/` and `Personal/` move to S3 Intelligent-Tiering within a day or two of being uploaded, and to cheaper tiers when nobody opens them for 30 days. Only the tiers that open instantly are used (ADR 0013). Don't turn on Intelligent-Tiering's archive tiers or switch to a Glacier class: downloads, previews, Move and Delete would fail on archived files.
 
 **Check the permissions boundary (#53)** after re-attaching the app pipeline policies, with the IAM policy
@@ -181,6 +183,7 @@ re-run `ci/iam/github-trigger-roles.sh` with the same name (see the script's hea
 | `iam:PassRole on … family-drive-authenticated` | Older policy limited PassRole with `iam:PassedToService`, which Cognito Identity doesn't send | Re-attach the app policies (`bash ci/iam/attach-app-policies.sh <app-pipeline-role>`). |
 | Signing in on `http://localhost:5173` fails with `redirect_mismatch`, or the drive shows CORS errors there | Production doesn't trust localhost (#57) | Set `dev_origin` and apply from your machine ([setup step 11](guides/setup-from-scratch.md#step-11-local-development-against-the-real-backend)). |
 | `AccessDenied` on a `cloudfront:` or `cognito-` action for a resource that exists | The app pipeline only changes distributions, user pools and identity pools tagged `Project = family-drive` (#58) | Tag it `Project = family-drive` in the console (Terraform's `default_tags` set it on everything it creates), or re-attach the current `ci/iam/app-pipeline-policy.json`. |
+| Foundation pipeline fails with `AccessDenied` on `budgets:ModifyBudget` or another `budgets:` action | The foundation pipeline's inline policy predates the cost budget (#98) | Re-attach `ci/iam/foundation-pipeline-policy.json` to the foundation pipeline role, then re-run the foundation. |
 | App plan or apply fails on a role with `NoSuchEntity` / `policy/family-drive-boundary` | The foundation hasn't created the boundary yet (#53) | Run the foundation pipeline (with `ci/iam/foundation-pipeline-policy.json` re-attached), then the app pipeline. |
 | `AccessDenied … iam:CreateRole` / `iam:PutRolePolicy` / `iam:AttachRolePolicy` on a `family-drive-*` role | The role doesn't set `permissions_boundary = local.permissions_boundary`, or the policy attached to the pipeline role is older than the code | Set the boundary on the role; re-attach the current `ci/iam/app-pipeline-policy.json`. |
 | Attaching the app pipeline policy fails: `Your policy exceeds the non-whitespace character limit of 10240` | The old single inline policy plus the starter template's inline policy exceed IAM's inline limit for one role | Use the two managed policies: `bash ci/iam/attach-app-policies.sh <app-pipeline-role>` (it also removes the old inline one). |
@@ -223,6 +226,7 @@ Run after a deploy, ideally in a private window.
 - [ ] Upload a small file and a large one (over 100 MB); both appear when done.
 - [ ] Create folder `Tết 2026`, upload `ảnh gia đình.jpg` into it, then download it and check it opens.
 - [ ] Preview a photo, a video, a `.txt` file, a `.md` file (formatted headings/lists) and a multi-page PDF (Previous/Next work); a `.docx` shows no preview but can be downloaded.
+- [ ] On a real phone (iOS Safari and Android Chrome), open a photo in a folder with several files: swiping left and right moves to the next and previous file ("X of N" updates), and the first and last file only bounce back. A short or vertical swipe, a pinch-zoom, and panning a zoomed photo don't change file; the video seek bar works; a swipe on a PDF changes file, not page. iOS's edge back-swipe doesn't also move a file.
 - [ ] Click a file over 50 MB (e.g. a video): the panel says "File is too big to preview" and the download button works.
 - [ ] With the browser console open: no `Refused to …` CSP messages (`[Report Only]` while `csp_enforce` is off) during sign-in, browsing, upload, download, every preview type (including a PDF), Edit, and Import from Google Drive (sign-in popup and Picker). The response headers include `Content-Security-Policy` (or `-Report-Only`) and `Permissions-Policy`.
 - [ ] Copy a file, then delete the copy.
