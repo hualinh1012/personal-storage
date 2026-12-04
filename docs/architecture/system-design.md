@@ -238,17 +238,27 @@ stops while the required ones are still placeholders or invalid (`terraform_data
 ```mermaid
 flowchart LR
     SSM["SSM /family-drive/*"] -->|"data sources by name<br/>(infra/foundation_inputs.tf)"| TF["App stack resources"]
-    TF -->|"terraform output -json<br/>(infra/outputs.tf)"| WC["scripts/write-config.sh<br/>(rename map, all keys required)"]
+    TF -->|"terraform output -json<br/>(infra/outputs.tf)"| WC["scripts/write-config.sh<br/>(all keys required)"]
+    MF["web/src/configKeys.json<br/>(SPA key → Terraform output)"] --> WC
+    MF --> LC
     WC --> CJ["web/public/config.json<br/>(git-ignored, uploaded no-cache)"]
-    CJ -->|"fetch, no-store"| LC["loadConfig()<br/>web/src/config.ts"]
+    CJ -->|"fetch, no-store"| LC["loadConfig() → parseConfig()<br/>web/src/config.ts<br/>(all keys required; googleImport,<br/>deletedRetentionDays parsed)"]
     LC --> AO["toAmplifyOutputs()<br/>hand-built Gen 2 shape"]
     AO --> AC["Amplify.configure"]
-    LC --> GI["googleImportConfig()"]
-    LC --> RD["parseRetentionDays()"]
 ```
 
+The keys are listed once, in the manifest `web/src/configKeys.json`: `write-config.sh` reads it to
+pick the outputs, and `loadConfig()` reads it to check `config.json`. Every key is required on both
+sides; Google import's "not set up" state is the value `CHANGE_ME`, never a missing key.
+`loadConfig()` returns parsed values (`googleImport` from `googleImportConfig()`,
+`deletedRetentionDays` from `parseRetentionDays()`), so `App.tsx` doesn't parse. Two offline tests
+in `ci.yml` (which `deploy.yml` runs before any apply) guard the path: `web/test/configContract.test.ts`
+fails when the manifest names an output `infra/outputs.tf` doesn't declare, and
+`web/test/writeConfig.test.ts` runs the script against a fixture through `TF_OUTPUT_JSON_FILE` and
+`CONFIG_JSON_OUT`.
+
 `config.json` is never committed or hard-coded; the OAuth redirect URIs it implies (`origin + "/"`)
-must match the app client's callback URLs in `infra/auth.tf`. A rework of this path is discussed in #42.
+must match the app client's callback URLs in `infra/auth.tf`.
 
 ## 5. Deployment design
 

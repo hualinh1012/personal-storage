@@ -1,0 +1,16 @@
+{
+  "app_url": { "sensitive": false, "type": "string", "value": "https://d111111abcdef8.cloudfront.net" },
+  "cloudfront_distribution_id": { "sensitive": false, "type": "string", "value": "E2EXAMPLE" },
+  "cloudfront_domain": { "sensitive": false, "type": "string", "value": "d111111abcdef8.cloudfront.net" },
+  "cognito_domain": { "sensitive": false, "type": "string", "value": "family-drive.auth.ap-southeast-1.amazoncognito.com" },
+  "deleted_retention_days": { "sensitive": false, "type": "string", "value": "30" },
+  "files_bucket": { "sensitive": false, "type": "string", "value": "family-drive-files" },
+  "google_api_key": { "sensitive": false, "type": "string", "value": "CHANGE_ME" },
+  "google_client_id": { "sensitive": false, "type": "string", "value": "123-abc.apps.googleusercontent.com" },
+  "google_project_number": { "sensitive": false, "type": "string", "value": "123" },
+  "identity_pool_id": { "sensitive": false, "type": "string", "value": "ap-southeast-1:00000000-0000-0000-0000-000000000000" },
+  "region": { "sensitive": false, "type": "string", "value": "ap-southeast-1" },
+  "user_pool_client_id": { "sensitive": false, "type": "string", "value": "client123" },
+  "user_pool_id": { "sensitive": false, "type": "string", "value": "ap-southeast-1_abc123" },
+  "web_bucket": { "sensitive": false, "type": "string", "value": "family-drive-web" }
+}

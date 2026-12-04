@@ -97,9 +97,11 @@ JSON `String` `/family-drive/access`; adding a flag touches every layer
 applied only through `bootstrap.sh`; `infra/` is the disposable app stack and finds foundation
 resources by name. Rules in [`infra/CLAUDE.md`](infra/CLAUDE.md).
 
-**Config flow:** Terraform outputs → `scripts/write-config.sh` → `web/public/config.json`
-(git-ignored, never hard-coded) → `loadConfig()` → `toAmplifyOutputs()`, built by hand: Amplify JS
-is only a client library, with no Amplify backend tooling.
+**Config flow:** Terraform outputs → `scripts/write-config.sh` (keys from the manifest
+`web/src/configKeys.json`) → `web/public/config.json` (git-ignored, never hard-coded) → `loadConfig()`
+(same manifest, every key required, returns parsed values) → `toAmplifyOutputs()`, built by hand:
+Amplify JS is only a client library, with no Amplify backend tooling. A new key goes in the manifest
+and needs an `infra/outputs.tf` output (a test checks it).
 
 **Pull-request checks** (GitHub Actions, `.github/workflows/ci.yml`, no AWS access): lint,
 type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, a Trivy IaC scan

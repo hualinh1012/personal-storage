@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Amplify } from "aws-amplify";
 import { getCurrentUser } from "aws-amplify/auth";
-import { googleImportConfig, loadConfig, toAmplifyOutputs, type GoogleImportConfig } from "./config";
+import { loadConfig, toAmplifyOutputs, type GoogleImportConfig } from "./config";
 import { currentUser } from "./session";
 import type { Access } from "./access";
 import { isAccessDeniedRedirect } from "./authErrors";
@@ -9,7 +9,6 @@ import Landing from "./pages/Landing";
 import AccessDenied from "./pages/AccessDenied";
 import { AuthCard } from "./pages/AuthCard";
 import Drive from "./pages/Drive";
-import { parseRetentionDays } from "./trash/retention";
 
 type State =
   | { kind: "loading" }
@@ -37,8 +36,8 @@ export default function App() {
       try {
         const cfg = await loadConfig();
         Amplify.configure(toAmplifyOutputs(cfg, window.location.origin));
-        google = googleImportConfig(cfg);
-        deletedRetentionDays = parseRetentionDays(cfg.deletedRetentionDays);
+        google = cfg.googleImport;
+        deletedRetentionDays = cfg.deletedRetentionDays;
       } catch (e) {
         return set({ kind: "error", message: e instanceof Error ? e.message : String(e) });
       }
