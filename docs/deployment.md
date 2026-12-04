@@ -226,6 +226,7 @@ Run after a deploy, ideally in a private window.
 - [ ] Upload a small file and a large one (over 100 MB); both appear when done.
 - [ ] Create folder `Tết 2026`, upload `ảnh gia đình.jpg` into it, then download it and check it opens.
 - [ ] Preview a photo, a video, a `.txt` file, a `.md` file (formatted headings/lists) and a multi-page PDF (Previous/Next work); a `.docx` shows no preview but can be downloaded.
+- [ ] On a real phone (iOS Safari and Android Chrome), open a photo in a folder with several files: swiping left and right moves to the next and previous file ("X of N" updates), and the first and last file only bounce back. A short or vertical swipe, a pinch-zoom, and panning a zoomed photo don't change file; the video seek bar works; a swipe on a PDF changes file, not page. iOS's edge back-swipe doesn't also move a file.
 - [ ] Click a file over 50 MB (e.g. a video): the panel says "File is too big to preview" and the download button works.
 - [ ] With the browser console open: no `Refused to …` CSP messages (`[Report Only]` while `csp_enforce` is off) during sign-in, browsing, upload, download, every preview type (including a PDF), Edit, and Import from Google Drive (sign-in popup and Picker). The response headers include `Content-Security-Policy` (or `-Report-Only`) and `Permissions-Policy`.
 - [ ] Copy a file, then delete the copy.

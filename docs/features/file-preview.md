@@ -31,6 +31,18 @@ drawn by `FileViewer.tsx` (§5).
   download handler (Storage Browser's, with its progress; the list hides the row's download
   button but keeps its handler), or the preview URL when the row has none. On a
   phone the arrows float over the file and Download shows its icon only.
+- **Swiping (touch only):** on a phone, a one-finger swipe on the file moves to another one:
+  left → Next, right → Previous. It counts at 50 px or more, or as a quick flick (20 px or more at
+  0.3 px/ms), and only when clearly horizontal (|dx| > 1.5 × |dy|), so scrolling a text or Markdown
+  file never changes file. The file follows the finger and snaps back when the swipe is too short
+  (no animation under `prefers-reduced-motion`). On the first or last file it follows with
+  resistance and snaps back. Mouse drags do nothing; the buttons and ← / → stay. **No swipe** when:
+  two fingers are down (pinch) or the page is zoomed in (`visualViewport.scale > 1`, so a photo
+  pans); it starts on a button, link or slider (the PDF's page **Previous** / **Next** included) or
+  in the bottom 64 px of a video (its controls); or it starts inside something that can still
+  scroll sideways that way (a wide Markdown table), until that reaches its edge. **A swipe on a PDF
+  page changes file, not page: use the PDF's own Previous / Next for pages.** The info panel has
+  no swipe, and there are no tap zones.
 - **The info panel** (⋮ → View info, files only) sits beside the list like the old preview panel:
   name, folder, size, type and last modified, with **Open** (the viewer) and **Download**. On a
   phone it takes the whole width and **Close** returns to the list. It doesn't show the file.
@@ -166,6 +178,7 @@ showing it. So PDF.js fetches the bytes over CORS and draws the pages itself.
 | Markdown viewer | `web/src/preview/MarkdownPreview.tsx` | `web/test/markdownView.test.tsx` |
 | PDF viewer, lazy wrapper | `web/src/preview/PdfPreview.tsx`, `PdfPreviewLazy.tsx` | registry test checks the PDF library isn't loaded up front |
 | Viewer popup and info panel (Storage Browser's `FilePreview` slot) | `web/src/preview/FileViewer.tsx`, `fileInfo.ts` (size, name, position) | `web/test/fileViewer.test.tsx` |
+| Swipe between files: the rules (pure), the pointer-event hook | `web/src/preview/swipe.ts`, `useSwipe.ts` (wired in `FileViewer.tsx`) | `web/test/swipe.test.ts`, `fileViewer.test.tsx` |
 | Viewer or info: which way an opened file shows, the page's files and their downloads | `web/src/driveHost/openFile.ts` (set by `fileList/FileTable.tsx`: name → viewer, ⋮ View info → info) | `fileViewer.test.tsx` |
 | Wiring | `web/src/preview/feature.ts`: `filePreview: filePreviewConfig`, `displayText: previewDisplayText`, `components: { FilePreview: FileViewer }` | |
 | Layout | `web/src/styles.css` (`.viewer*`, `.file-info*`, `__file-preview`, `.markdown-preview`, `.pdf-preview`, `.pdf-pager`, phone rules) | playground |
@@ -332,7 +345,14 @@ curl -sI "https://<cloudfront domain>/<worker key from above>" | grep -i content
     elements, `javascript:` links dropped, images as links;
   - `fileViewer.test.tsx`: a name opens the viewer, ⋮ View info (files only) the info panel; the
     viewer's details, position, Previous/Next buttons and keys, Esc, Download (the row's or the
-    URL), too big, no viewer, Try again; the info panel's details and Open.
+    URL), too big, no viewer, Try again; touch swipes call Next / Previous, and a mouse drag, a
+    short or vertical move, a second finger, the edge files and swipes from buttons don't; the
+    info panel's details and Open;
+  - `swipe.test.ts`: the swipe rules: 49 vs 50 px, flick speed and distance, the 1.5 ratio,
+    direction, missing sides, drag resistance, the direction undecided below 10 px, scrollable
+    elements at their edges. Not unit-tested (layout-dependent): the video's bottom 64 px, zoom
+    and real scrolling; check those in the playground (phone width, touch emulation, `Global/photos`)
+    and on real phones.
 - **Playground:** `npm run dev --prefix web`, then `/playground.html` shows the Markdown and PDF
   viewers and the too-big message with sample files, no AWS needed. `?view=drive` opens files from
   the mock drive in the real viewer and info panel: `Global/linh/` has a photo, a video over 50 MB,
