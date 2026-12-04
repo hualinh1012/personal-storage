@@ -18,8 +18,10 @@ const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 // Every problem in the tree, one readable line each. An empty list means the indexes are in step.
 export function checkDocsIndex(root) {
   const problems = [];
-  checkAdrIndex(root, problems);
-  for (const file of LINK_FILES) checkRelativeLinks(root, file, problems);
+  // `file:line target` of each link the ADR check already reported, so it is not reported twice.
+  const reported = new Set();
+  checkAdrIndex(root, problems, reported);
+  for (const file of LINK_FILES) checkRelativeLinks(root, file, problems, reported);
   return problems;
 }
 
@@ -42,7 +44,7 @@ function resolveTarget(root, fromDir, target) {
   return resolved;
 }
 
-function checkAdrIndex(root, problems) {
+function checkAdrIndex(root, problems, reported) {
   const indexPath = path.join(root, ADR_INDEX);
   const adrDir = path.join(root, 'docs/adr');
   if (!existsSync(indexPath)) {
@@ -67,6 +69,7 @@ function checkAdrIndex(root, problems) {
       const resolved = resolveTarget(root, adrDir, target);
       if (resolved === null || !existsSync(resolved)) {
         problems.push(`${line}: row names missing file ${target}`);
+        reported.add(`${line} ${target}`);
         return;
       }
       const name = path.relative(adrDir, resolved);
@@ -80,7 +83,7 @@ function checkAdrIndex(root, problems) {
   }
 }
 
-function checkRelativeLinks(root, file, problems) {
+function checkRelativeLinks(root, file, problems, reported) {
   const filePath = path.join(root, file);
   if (!existsSync(filePath)) {
     problems.push(`${file}: file missing`);
@@ -101,6 +104,7 @@ function checkRelativeLinks(root, file, problems) {
         if (target.startsWith('#') || target.startsWith('<') || SCHEME.test(target)) continue;
         const resolved = resolveTarget(root, fromDir, target);
         if (resolved !== null && existsSync(resolved)) continue;
+        if (reported.has(`${file}:${index + 1} ${target}`)) continue;
         problems.push(`${file}:${index + 1}: broken link ${target}`);
       }
     });
