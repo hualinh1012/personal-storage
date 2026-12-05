@@ -24,6 +24,9 @@ resource "aws_s3_bucket_cors_configuration" "files" {
       "x-amz-request-id",
       "x-amz-id-2",
       "x-amz-version-id",
+      # Deep Archive status from HeadObject (#128): the browser hides both from the SDK otherwise.
+      "x-amz-restore",
+      "x-amz-storage-class",
     ]
     max_age_seconds = 3000
   }

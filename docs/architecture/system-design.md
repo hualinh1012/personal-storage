@@ -290,7 +290,7 @@ signed in with OIDC as a `family-drive-gh-*` role that may only start and watch 
 
 | Workflow (GitHub Actions) | Trigger | Does |
 |---|---|---|
-| `ci.yml` (no AWS access) | every pull request; called by `deploy.yml` | lint, type-check, test and build both packages; `terraform fmt -check` and offline `validate` of both stacks; Trivy IaC scan of `infra/` (fails on high or critical); Trivy dependency scan of both lockfiles (fails on high or critical CVEs in runtime dependencies, exceptions in `.trivyignore`); both Trivy reports go to GitHub code scanning ([vulnerability-scanning.md](../security/vulnerability-scanning.md)); ShellCheck on every `*.sh`; actionlint on the workflows; docs indexes (`scripts/check-docs-index.mjs`) ([ADR 0016](../adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)) |
+| `ci.yml` (no AWS access) | every pull request; called by `deploy.yml` | lint, type-check, test and build both packages; `terraform fmt -check` and offline `validate` of both stacks; the SSM-list check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `ssm.tf`); Trivy IaC scan of `infra/` (fails on high or critical); Trivy dependency scan of both lockfiles (fails on high or critical CVEs in runtime dependencies, exceptions in `.trivyignore`); both Trivy reports go to GitHub code scanning ([vulnerability-scanning.md](../security/vulnerability-scanning.md)); ShellCheck on every `*.sh`; actionlint on the workflows; docs indexes (`scripts/check-docs-index.mjs`) ([ADR 0016](../adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)) |
 | `deploy.yml` | by hand only (target, optional older commit of `main`); a push to `main` deploys nothing | `ci.yml` on the commit → if the target includes it: approve `foundation`, run the foundation pipeline → if the target includes it: approve `app`, run the deploy pipeline |
 | `destroy.yml` | by hand, with the typed confirmation `destroy-family-drive` | approve `destroy`, run the destroy pipeline |
 | Dependency updates (Dependabot) | weekly, Monday 09:00 Singapore | `.github/dependabot.yml`: one PR for the pinned actions, and per package (`web`, `functions/allowlist`) one grouped minor/patch PR plus one per major (`@aws-amplify/ui-react-storage` always alone: it needs the manual re-check in `web/CLAUDE.md`). Each is checked by `ci.yml`; merging one deploys nothing until `deploy.yml` is run by hand |
@@ -304,7 +304,7 @@ signed in with OIDC as a `family-drive-gh-*` role that may only start and watch 
 | Destroy | `destroy.yml` | `ci/destroy-app.sh`: build Lambdas, init, `terraform destroy` of `infra/` only |
 
 `ci/apply-app.sh`, in order:
-1. `ci/app-env.sh`: check Terraform and Node ≥ 24.15; `npm ci`, test and build the Lambdas (Terraform zips `dist/*.js`).
+1. `ci/app-env.sh`: check Terraform and Node (24.15+ or 26+, via `ci/check-node.mjs`); `npm ci`, test and build the Lambdas (Terraform zips `dist/*.js`).
 2. `npm ci` and test the web app.
 3. `terraform fmt -check`, `ci/tf-init.sh` (backend bucket from the account ID), `plan`, `apply`.
 4. `scripts/deploy.sh` (with `WEB_DEPS_INSTALLED=1`): `write-config.sh`, `vite build`, upload, invalidate.

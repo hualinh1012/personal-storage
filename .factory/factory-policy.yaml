@@ -3,7 +3,7 @@
 policy_version: 1
 steps:                          # omitted steps use the factory defaults (workflows/steps.yaml)
   L8: {mode: factory}           # factory | human | off; merge and deploy default to human
-  L10: {mode: human}
+  L10: {mode: factory}
 limits: {}                      # optional; may only be lower than the factory's
 eligible_sizes: [XS, S]
 models: {}                      # optional; e.g. L5: {tier: large}, L2: {pin: {claude: sonnet}}

@@ -16,8 +16,8 @@ import type { ListLocationItemsHandlerOutput } from "@aws-amplify/ui-react-stora
 import { listDriveLocations, personalPrefix } from "../locationPolicy";
 import type { Access } from "../access";
 import type { ListInput } from "../driveHost/feature";
-import { DriveStorageError, type DriveStorage } from "../storage/driveStorage";
-import { memoryDriveStorage, type MemoryDriveStorage, type MemorySeed } from "../storage/memoryStorage";
+import { DriveStorageError, type DriveStorage, type Retrieval } from "../storage/driveStorage";
+import { memoryDriveStorage, readableAt, retrievalAt, type MemoryDriveStorage, type MemorySeed } from "../storage/memoryStorage";
 
 const sampleTextFile = "﻿Đi chợ Tết\r\n- gạo nếp\r\n- lá dong\r\n- đậu xanh\r\n";
 const samplePdf = () => fetch(samplePdfUrl).then((r) => r.blob());
@@ -84,6 +84,8 @@ const seed: MemorySeed[] = [
   // Already in the Deleted folder (issue #24), as Delete leaves them.
   { key: "Deleted/Global/linh/old photo (deleted 2026-11-08 10-15-00 a1b2).jpg", size: 2_100_000, contentType: "image/jpeg" },
   { key: "Deleted/Global/Tết 2026/draft plan (deleted 2026-11-09 21-40-07 9xk3).md", contentType: "text/markdown", body: sampleMarkdown },
+  // In Deep Archive (#128): unreadable until retrieved. No location lists Archived/ yet (#127).
+  { key: "Archived/Global/linh/wedding video 2019.mp4", size: 850 * 1024 * 1024, contentType: "video/mp4", storageClass: "DEEP_ARCHIVE" },
 ].map((s: MemorySeed) => ({
   lastModified: modified,
   ...(s.contentType === "image/jpeg" && s.body === undefined ? { body: samplePhoto } : {}),
@@ -95,7 +97,8 @@ const seed: MemorySeed[] = [
  * fail, to preview the pager's fallback (Google import's folder check fails too).
  */
 export function mockStorage(countParam: string | null): { memory: MemoryDriveStorage; storage: DriveStorage } {
-  const memory = memoryDriveStorage(seed, { latency: () => new Promise((r) => setTimeout(r, 150)) });
+  // A Deep Archive retrieval finishes about 5 s after it's asked for, so the flow can be clicked through.
+  const memory = memoryDriveStorage(seed, { latency: () => new Promise((r) => setTimeout(r, 150)), retrievalDelay: () => 5000 });
   const storage: DriveStorage =
     countParam === "fail"
       ? {
@@ -164,18 +167,34 @@ export const mockSetup = (access: Access, memory: MemoryDriveStorage) => ({
 
 const isMockBucket = (url: URL) => url.hostname.includes(MOCK_BUCKET);
 
+/** S3's `x-amz-restore` header for a retrieval. */
+const restoreHeader =(r: Retrieval): string =>
+  r.state === "in-progress" ? 'ongoing-request="true"' : `ongoing-request="false", expiry-date="${r.until.toUTCString()}"`;
+
 /** An S3 HEAD/GET answer for the mock bucket, from the in-memory drive. */
 async function respondS3(memory: MemoryDriveStorage, url: URL, method: string): Promise<Response> {
   const key = decodeURIComponent(url.pathname.slice(1));
   const file = memory.get(key);
   if (!file) return new Response(null, { status: 404 });
-  const headers = {
+  const at = new Date();
+  const retrieval = retrievalAt(file, at);
+  const headers: Record<string, string> = {
     "content-length": String(file.size),
     "content-type": file.contentType,
     etag: `"${file.size}"`,
     "last-modified": file.lastModified.toUTCString(),
+    // Like S3: the class only when it isn't STANDARD, x-amz-restore only once a retrieval was asked for.
+    ...(file.storageClass !== "STANDARD" ? { "x-amz-storage-class": file.storageClass } : {}),
+    ...(retrieval ? { "x-amz-restore": restoreHeader(retrieval) } : {}),
   };
   if (method.toUpperCase() === "HEAD") return new Response(null, { status: 200, headers });
+  if (!readableAt(file, at)) {
+    const xml =
+      '<?xml version="1.0" encoding="UTF-8"?><Error><Code>InvalidObjectState</Code>' +
+      "<Message>The operation is not valid for the object's storage class</Message>" +
+      `<StorageClass>${file.storageClass}</StorageClass></Error>`;
+    return new Response(xml, { status: 403, headers: { "content-type": "application/xml" } });
+  }
   // Sample files without content get one byte; previews of them show an error, like a broken file.
   const body = file.body instanceof Uint8Array ? file.body.slice() : file.body ? await file.body() : new Uint8Array(1);
   return new Response(body, { status: 200, headers: { "content-type": file.contentType } });

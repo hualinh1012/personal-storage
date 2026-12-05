@@ -111,7 +111,8 @@ Amplify JS is only a client library, with no Amplify backend tooling. A new key 
 and needs an `infra/outputs.tf` output (a test checks it).
 
 **Pull-request checks** (GitHub Actions, `.github/workflows/ci.yml`, no AWS access): lint,
-type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, a Trivy IaC scan
+type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, the SSM-list
+check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `infra/foundation/ssm.tf`), a Trivy IaC scan
 of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), a Trivy dependency scan of both lockfiles (high or critical CVEs in runtime dependencies fail; accepted CVEs in `.trivyignore`); both Trivy reports go to GitHub code scanning. **Every Trivy exception has a reason and an `exp:` date** ([vulnerability-scanning.md](docs/security/vulnerability-scanning.md)), ShellCheck on
 every `*.sh`, actionlint on the workflows, and the docs-index check (`scripts/check-docs-index.mjs`: one
 row per ADR file in `docs/adr/README.md`, and the relative links in `README.md`, `docs/README.md` and
@@ -165,6 +166,7 @@ PR description.
 
 The project uses Matt Pocock's skills (`mattpocock-skills`), not superpowers (turned off in
 `.claude/settings.json`). Docs follow their layout:
+- **[`docs/README.md`](docs/README.md)**: the index of all docs; start here to find the right one.
 - **`docs/architecture/`**: the TOGAF-style architecture (`architecture-definition.md`,
   `architecture-requirements.md`), the **Architecture Contract** (`architecture-contract.md`) and
   `system-design.md` (components and which file implements each, request path, trust boundaries,

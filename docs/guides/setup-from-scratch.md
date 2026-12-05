@@ -48,7 +48,7 @@ About an hour end to end, most of it waiting for pipelines and CloudFront.
 | Tool | Version | Check |
 |---|---|---|
 | git | any recent | `git --version` |
-| Node.js | ≥ 24.15 (Vite 8, Vitest 5, jsdom 31) | `node --version` |
+| Node.js | 24.15+ or 26+, not 25 (Vite 8, Vitest 5, jsdom 31) | `node --version` |
 | AWS CLI | v2 | `aws --version` |
 | Terraform | ≥ 1.10 (the pipelines use 1.16.6) | `terraform version` |
 | jq (optional) | any | `jq --version`; used only to check JSON |
@@ -87,7 +87,7 @@ Open `http://localhost:5173/playground.html`, then `http://localhost:5173/playgr
 shows the real drive screen with sample files (Upload, Move, Delete and Restore work on them). The app
 itself at `/` needs `web/public/config.json`, which step 11 creates.
 
-**If it fails:** `Node >= 24.15 required` means upgrading Node.
+**If it fails:** `Node >= 24.15 (24.x) or >= 26 required` means switching to Node 24.15+ or 26; 25.x is rejected too.
 
 ## Step 3. Connect GitHub to AWS and protect `main`
 
@@ -274,11 +274,11 @@ aws ssm put-parameter --region ap-southeast-1 --overwrite --name /family-drive/a
 | `/family-drive/access` | String | Access levels JSON |
 | `/family-drive/google_api_key` | String | Leave `CHANGE_ME` until step 10 |
 | `/family-drive/google_project_number` | String | Leave `CHANGE_ME` until step 10 |
-| `/family-drive/budget_alert_email` | String | Optional: where the $2 monthly budget emails its alerts. See below |
+| `/family-drive/budget_alert_email` | String | Optional: where the monthly budget (`monthly_budget_usd`, default $2) emails its alerts. See below |
 | `/family-drive/deleted_retention_days` | String | **Set by Terraform; don't edit** |
 | `/family-drive/custom_domain`, `certificate_arn`, `hosted_zone_id` | String | **Set by Terraform; don't edit** (custom domain, optional) |
 
-**Cost alerts (optional).** The foundation creates an AWS budget of $2 a month that emails the address in
+**Cost alerts (optional).** The foundation creates an AWS budget of `monthly_budget_usd` (default $2) a month that emails the address in
 `/family-drive/budget_alert_email` at 100% of actual spend and at 100% of forecast spend:
 
 ```bash

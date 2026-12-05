@@ -5,7 +5,7 @@
  * (driveStorage.s3.test.ts). Every test works under its own fresh prefix.
  */
 import { describe, expect, it } from "vitest";
-import { DriveStorageError, isNotFound, type DriveStorage } from "../src/storage/driveStorage";
+import { DriveStorageError, isNotFound, isNotRetrieved, type DriveStorage } from "../src/storage/driveStorage";
 
 const text = (s: string) => new TextEncoder().encode(s);
 const str = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -190,6 +190,73 @@ export function driveStorageContract(name: string, make: () => { storage: DriveS
       expect(error).toBeInstanceOf(DriveStorageError);
       expect((error as DriveStorageError).kind).toBe("Aborted");
       expect(await s.exists(`${p}aborted.txt`)).toBe(false);
+    });
+
+    // Deep Archive (#128). A real Bulk retrieval takes about 48 h, so the
+    // contract stops at in-progress; the in-memory tests cover the rest.
+    describe("Deep Archive", () => {
+      const archived = async () => {
+        const ctx = setup();
+        await ctx.put("src/photo.jpg", "archive me");
+        await ctx.s.copy(`${ctx.p}src/photo.jpg`, `${ctx.p}arch/photo.jpg`, { storageClass: "DEEP_ARCHIVE" });
+        return { ...ctx, key: `${ctx.p}arch/photo.jpg` };
+      };
+      const kindOf = (e: unknown) => (e as DriveStorageError).kind;
+
+      it("copies into DEEP_ARCHIVE: status and listing report it, with no retrieval", async () => {
+        const { s, p, key } = await archived();
+        expect(await s.archiveStatus(key)).toStrictEqual({ storageClass: "DEEP_ARCHIVE" });
+        const [file] = (await s.listFolder(`${p}arch/`)).files;
+        expect(file).toMatchObject({ key, storageClass: "DEEP_ARCHIVE" });
+        expect(file).not.toHaveProperty("retrieval");
+      });
+
+      it("a plain copy and a write are STANDARD", async () => {
+        const { s, p, put } = setup();
+        await put("std.txt", "plain");
+        await s.copy(`${p}std.txt`, `${p}std copy.txt`);
+        expect(await s.archiveStatus(`${p}std.txt`)).toStrictEqual({ storageClass: "STANDARD" });
+        expect(await s.archiveStatus(`${p}std copy.txt`)).toStrictEqual({ storageClass: "STANDARD" });
+        const listed = (await s.listFolder(p)).files.find((f) => f.key === `${p}std.txt`);
+        expect(listed?.storageClass).toBe("STANDARD");
+      });
+
+      it("refuses to read or copy an un-retrieved archived object with InvalidObjectState, not AccessDenied", async () => {
+        const { s, p, key } = await archived();
+        const readError = await s.read(key).catch((e: unknown) => e);
+        expect(readError).toBeInstanceOf(DriveStorageError);
+        expect(isNotRetrieved(readError)).toBe(true);
+        const copyError = await s.copy(key, `${p}back.jpg`).catch((e: unknown) => e);
+        expect(kindOf(copyError)).toBe("InvalidObjectState");
+        expect(await s.exists(`${p}back.jpg`)).toBe(false);
+      });
+
+      it("retrieves: status and listing show in-progress, and the object stays unreadable", async () => {
+        const { s, p, key } = await archived();
+        await s.retrieve(key, { days: 1, tier: "Bulk" });
+        expect(await s.archiveStatus(key)).toEqual({ storageClass: "DEEP_ARCHIVE", retrieval: { state: "in-progress" } });
+        const [file] = (await s.listFolder(`${p}arch/`)).files;
+        expect(file.retrieval).toEqual({ state: "in-progress" });
+        expect(isNotRetrieved(await s.read(key).catch((e: unknown) => e))).toBe(true);
+      });
+
+      it("asking again while a retrieval runs resolves", async () => {
+        const { s, key } = await archived();
+        await s.retrieve(key, { days: 1, tier: "Bulk" });
+        await expect(s.retrieve(key, { days: 1, tier: "Bulk" })).resolves.toBeUndefined();
+        expect((await s.archiveStatus(key)).retrieval).toEqual({ state: "in-progress" });
+      });
+
+      it("refuses to retrieve an object that isn't archived", async () => {
+        const { s, p, put } = setup();
+        await put("plain.txt");
+        expect(kindOf(await s.retrieve(`${p}plain.txt`, { days: 1, tier: "Bulk" }).catch((e: unknown) => e))).toBe("InvalidObjectState");
+      });
+
+      it("reports NotFound for the status of a missing key", async () => {
+        const { s, p } = setup();
+        expect(isNotFound(await s.archiveStatus(`${p}missing.jpg`).catch((e: unknown) => e))).toBe(true);
+      });
     });
   });
 }

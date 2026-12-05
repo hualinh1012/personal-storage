@@ -1,6 +1,6 @@
 // Checks that the hand-kept docs indexes agree with the files they list:
 // - every docs/adr/NNNN-*.md file has exactly one row in docs/adr/README.md (matched by file
-//   name, not number: 0018 is used twice), and every row names an existing file;
+//   name, not number, so a repeated number still checks), and every row names an existing file;
 // - every relative link in README.md, docs/README.md and docs/adr/README.md resolves to a
 //   file or folder inside the repo.
 // Run by the `docs` job in .github/workflows/ci.yml. Usage: node scripts/check-docs-index.mjs [root]

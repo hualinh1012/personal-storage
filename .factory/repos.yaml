@@ -38,6 +38,7 @@ repos:
       lint: >-
         npm --prefix functions/allowlist ci && npm --prefix functions/allowlist run lint
         && npm --prefix web ci && npm --prefix web run lint
+        && bash ci/check-ssm-list.sh
         && terraform fmt -check -recursive infra
         && trivy config --skip-check-update --skip-version-check --severity HIGH,CRITICAL --exit-code 1 infra
         && git ls-files -z '*.sh' | xargs -0 shellcheck
