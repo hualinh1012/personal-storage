@@ -8,9 +8,7 @@
 export TF_IN_AUTOMATION=true TF_INPUT=0
 
 terraform version
-node -e 'const [a,b]=process.versions.node.split(".").map(Number);
-  if (a < 24 || (a === 24 && b < 15)) { console.error("Node >= 24.15 required (vite 8 / vitest 5 / jsdom 31), found " + process.version); process.exit(1); }
-  console.log("node " + process.version);'
+node "$ROOT/ci/check-node.mjs"
 
 npm ci --prefix "$ROOT/functions/allowlist"
 npm test --prefix "$ROOT/functions/allowlist"

@@ -1,8 +1,9 @@
 # Checks every pull request: lint, type-check, test and build each package, check the
-# Terraform offline, scan it and both lockfiles (Trivy, reported to code scanning), and
-# lint the shell scripts (ShellCheck) and the workflows (actionlint). deploy.yml calls it
-# too (workflow_call), so every commit is checked before it deploys. No AWS credentials
-# here: deploy.yml starts the CodePipelines, which do the deploying (ADR 0016, ADR 0017).
+# Terraform offline (with ci/check-ssm-list.sh: bootstrap.sh's SSM import list matches
+# ssm.tf), scan it and both lockfiles (Trivy, reported to code scanning), and lint the shell
+# scripts (ShellCheck) and the workflows (actionlint). deploy.yml calls it too
+# (workflow_call), so every commit is checked before it deploys. No AWS credentials here:
+# deploy.yml starts the CodePipelines, which do the deploying (ADR 0016, ADR 0017).
 name: CI
 
 on:
@@ -81,6 +82,7 @@ jobs:
         with:
           terraform_version: "~1.16"
           terraform_wrapper: false
+      - run: bash ci/check-ssm-list.sh # bootstrap.sh's import list matches ssm.tf
       - run: terraform fmt -check -recursive infra
       - run: terraform -chdir=infra init -backend=false -input=false
       - run: terraform -chdir=infra validate
