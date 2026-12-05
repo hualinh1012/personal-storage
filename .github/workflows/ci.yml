@@ -1,8 +1,8 @@
 # Checks every pull request: lint, type-check, test and build each package, check the
 # Terraform offline and scan it (Trivy), check the docs indexes against the files they list,
-# and lint the shell scripts (ShellCheck) and the workflows (actionlint). deploy.yml calls it too (workflow_call), so every commit is
-# checked before it deploys. No AWS credentials here: deploy.yml starts the
-# CodePipelines, which do the deploying (ADR 0016, ADR 0017).
+# and lint the shell scripts (ShellCheck) and the workflows (actionlint). deploy.yml calls it
+# too (workflow_call), so every commit is checked before it deploys. No AWS credentials here:
+# deploy.yml starts the CodePipelines, which do the deploying (ADR 0016, ADR 0017).
 name: CI
 
 on:
