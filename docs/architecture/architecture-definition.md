@@ -41,7 +41,7 @@ Out of scope: other families or tenants, public sharing links, offline use, nati
 | P5 | **Retained data, disposable app** | Rebuilding the app must never risk the files | Two Terraform stacks; the app finds the foundation by name | [0004](../adr/0004-retained-foundation-and-disposable-app-stack.md) |
 | P6 | **Recover mistakes, don't prevent every action** | A family trusts each other | Versioning and the Deleted folder instead of fine-grained roles | [0006](../adr/0006-everyone-can-delete-versioning-is-the-safety-net.md), [0011](../adr/0011-delete-moves-to-a-deleted-folder.md) |
 | P7 | **Everything as code, deployed by pipeline** | One operator, repeatable rebuilds | Terraform for all infrastructure; least-privilege pipeline roles | [0004](../adr/0004-retained-foundation-and-disposable-app-stack.md) |
-| P8 | **Cheapest option that never blocks a read** | Small budget, unpredictable access | Intelligent-Tiering without archive tiers; lifecycle rules over code | [0012](../adr/0012-deleted-folder-auto-empties-after-30-days.md), [0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md) |
+| P8 | **Cheapest option that never blocks a read** | Small budget, unpredictable access | Intelligent-Tiering without archive tiers; lifecycle rules over code. Scoped exception: the Archived folder, where a person archives files they won't open and a read waits for a retrieval | [0012](../adr/0012-deleted-folder-auto-empties-after-30-days.md), [0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md), [0022](../adr/0022-archived-folder-in-glacier-deep-archive.md) |
 
 ## 3. Business architecture
 
@@ -312,4 +312,4 @@ exploitable by an outsider; the widest boundary is the pipelines.
 | XSS steals the 30-day refresh token | Ongoing access to files | Careful viewers; CSP | #55: shipped report-only, enforce after checking |
 | A Storage Browser upgrade breaks custom parts | Broken layout or actions | Pinned behaviour notes, playground re-check, feature seam | CLAUDE.md, #40 |
 | Google changes the import scope rules or Testing limits | Import stops | ADR 0008 notes the switch-back path | Watch |
-| Lambda runtime or dependency end of life | Deploys or sign-in break | Track deprecation dates and CVEs | Manual (#22 won't fix) |
+| Lambda runtime or dependency end of life | Deploys or sign-in break | CVE scan in CI; track deprecation dates | CVEs checked on every pull request and deploy; runtimes by hand ([vulnerability-scanning.md](../security/vulnerability-scanning.md), #22) |

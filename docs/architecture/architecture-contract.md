@@ -35,7 +35,7 @@ here it is scaled to a project with one owner, occasional contributors and codin
    [deployment.md](../deployment.md).
 6. **No secrets in the repository.** Values go to SSM or the environment's secrets, never into code,
    docs, tickets or commit messages.
-7. **The storage rules** hold: no archive tier or Glacier class (ADR 0013); never suspend versioning;
+7. **The storage rules** hold: no archive tier, and no Glacier class outside `Archived/` (ADR 0013, 0022); never suspend versioning;
    `prevent_destroy` stays on foundation resources.
 
 ## 3. Conformance checklist (every PR)

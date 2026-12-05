@@ -6,7 +6,14 @@
  * removing adds a delete marker, removing the latest version uncovers the one
  * before, and every failure is a DriveStorageError.
  */
-import { DriveStorageError, type DriveStorage, type FolderListing, type ObjectVersion } from "./driveStorage";
+import {
+  DriveStorageError,
+  type DriveStorage,
+  type FolderListing,
+  type ObjectVersion,
+  type Retrieval,
+  type RetrievalTier,
+} from "./driveStorage";
 
 /** An object's content: bytes, or a loader for sample data fetched on demand. */
 export type MemoryBody = Uint8Array | (() => Promise<Blob>);
@@ -17,6 +24,10 @@ export interface MemoryObject {
   lastModified: Date;
   /** Absent for sample files that only need to appear in a listing. */
   body?: MemoryBody;
+  /** S3's storage class: "STANDARD", or "DEEP_ARCHIVE" for archived objects. */
+  storageClass: string;
+  /** A Deep Archive object's retrieval: readable from `readyAt` until `expiresAt`. */
+  retrieval?: { readyAt: Date; expiresAt: Date };
 }
 
 type VersionBody = { deleteMarker: true } | { deleteMarker?: false; object: MemoryObject };
@@ -28,6 +39,7 @@ export interface MemorySeed {
   contentType?: string;
   lastModified?: Date;
   body?: MemoryBody | string;
+  storageClass?: string;
 }
 
 export interface MemoryDriveStorage extends DriveStorage {
@@ -41,7 +53,29 @@ export interface MemoryOptions {
   /** Called before every operation, e.g. a short delay so the playground feels like S3. */
   latency?: () => Promise<void>;
   now?: () => Date;
+  /**
+   * How long a Deep Archive retrieval takes, in ms. Default: like S3 (Bulk
+   * 48 h, Standard 12 h). Readiness is computed from `now`, so tests drive it
+   * with a fake clock and no timers.
+   */
+  retrievalDelay?: (tier: RetrievalTier) => number;
 }
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+/** S3's usual Deep Archive retrieval times. */
+export const defaultRetrievalDelay = (tier: RetrievalTier): number => (tier === "Bulk" ? 48 : 12) * HOUR;
+
+/** An object's retrieval as S3 reports it at `at`; undefined when none was asked for or it expired. */
+export function retrievalAt(object: MemoryObject, at: Date): Retrieval | undefined {
+  const r = object.retrieval;
+  if (!r || at >= r.expiresAt) return undefined;
+  return at < r.readyAt ? { state: "in-progress" } : { state: "ready", until: r.expiresAt };
+}
+
+/** Whether S3 would serve the object's bytes at `at`: not archived, or retrieved and not expired. */
+export const readableAt = (object: MemoryObject, at: Date): boolean =>
+  object.storageClass !== "DEEP_ARCHIVE" || retrievalAt(object, at)?.state === "ready";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const sizeOf = (body: MemoryBody | undefined) => (body instanceof Uint8Array ? body.byteLength : 0);
@@ -66,6 +100,14 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
   const currentKeys = () => [...history.keys()].filter((k) => current(k));
   const notFound = (key: string) => new DriveStorageError("NotFound", `No such key: ${key}`);
   const cannotRestoreMarker = () => new DriveStorageError("Other", "A deleted version can't be restored.");
+  // S3's wording for both cases.
+  const notRetrieved = () => new DriveStorageError("InvalidObjectState", "The operation is not valid for the object's storage class");
+  const retrievalDelay = options.retrievalDelay ?? defaultRetrievalDelay;
+  /** A copy of an object's content as S3 writes it: STANDARD unless asked, with no retrieval. */
+  const copied = (source: MemoryObject, storageClass = "STANDARD"): MemoryObject => {
+    if (!readableAt(source, now())) throw notRetrieved();
+    return { ...source, storageClass, lastModified: now(), retrieval: undefined };
+  };
 
   for (const s of seed) {
     const body = typeof s.body === "string" ? utf8(s.body) : s.body;
@@ -74,6 +116,7 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
       contentType: s.contentType ?? "application/octet-stream",
       lastModified: s.lastModified ?? now(),
       body,
+      storageClass: s.storageClass ?? "STANDARD",
     });
   }
 
@@ -86,11 +129,11 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
       return !!current(key);
     },
 
-    async copy(sourceKey, destinationKey) {
+    async copy(sourceKey, destinationKey, copyOptions) {
       await latency();
       const source = current(sourceKey);
       if (!source) throw notFound(sourceKey);
-      put(destinationKey, { ...source, lastModified: now() });
+      put(destinationKey, copied(source, copyOptions?.storageClass));
     },
 
     async remove(key) {
@@ -111,7 +154,14 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
         const slash = rest.indexOf("/");
         if (slash === -1 || key === prefix) {
           const o = current(key)!;
-          listing.files.push({ key, size: o.size, lastModified: o.lastModified });
+          const retrieval = retrievalAt(o, now());
+          listing.files.push({
+            key,
+            size: o.size,
+            lastModified: o.lastModified,
+            storageClass: o.storageClass,
+            ...(retrieval ? { retrieval } : {}),
+          });
         } else {
           const folder = prefix + rest.slice(0, slash + 1);
           if (!listing.folders.includes(folder)) listing.folders.push(folder);
@@ -157,13 +207,14 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
       const version = history.get(key)?.find((v) => v.versionId === versionId);
       if (!version) throw new DriveStorageError("NotFound", `No such version of ${key}: ${versionId}`);
       if (version.deleteMarker) throw cannotRestoreMarker();
-      put(key, { ...version.object, lastModified: now() });
+      put(key, copied(version.object));
     },
 
     async read(key) {
       await latency();
       const o = current(key);
       if (!o) throw notFound(key);
+      if (!readableAt(o, now())) throw notRetrieved();
       if (!o.body) throw new DriveStorageError("Other", `${key} has no content (sample listing only).`);
       return o.body instanceof Uint8Array ? o.body.slice() : new Uint8Array(await (await o.body()).arrayBuffer());
     },
@@ -175,7 +226,29 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
       // Blobs are immutable, so they're kept as they are (no copy of a big import).
       const stored: MemoryBody = body instanceof Uint8Array ? body.slice() : async () => body;
       const size = body instanceof Uint8Array ? body.byteLength : body.size;
-      put(key, { size, contentType, lastModified: now(), body: stored });
+      put(key, { size, contentType, lastModified: now(), body: stored, storageClass: "STANDARD" });
+    },
+
+    async retrieve(key, { days, tier }) {
+      await latency();
+      const o = current(key);
+      if (!o) throw notFound(key);
+      if (o.storageClass !== "DEEP_ARCHIVE") throw notRetrieved();
+      const at = now();
+      const state = retrievalAt(o, at)?.state;
+      // Like S3: asking again while one runs changes nothing (S3's 409 is treated as success).
+      if (state === "in-progress") return;
+      // A ready copy is extended from now; otherwise a new retrieval starts.
+      const readyAt = state === "ready" ? at : new Date(at.getTime() + retrievalDelay(tier));
+      o.retrieval = { readyAt, expiresAt: new Date(readyAt.getTime() + days * DAY) };
+    },
+
+    async archiveStatus(key) {
+      await latency();
+      const o = current(key);
+      if (!o) throw notFound(key);
+      const retrieval = retrievalAt(o, now());
+      return { storageClass: o.storageClass, ...(retrieval ? { retrieval } : {}) };
     },
   };
 }

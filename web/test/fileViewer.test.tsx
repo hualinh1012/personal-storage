@@ -180,6 +180,83 @@ describe("opening files from the list and the viewer", () => {
     expect(props.onSelectActiveFile).toHaveBeenLastCalledWith(undefined);
   });
 
+  /** A pointer event for jsdom, which may lack PointerEvent: a MouseEvent with the pointer fields set. */
+  function pointer(el: Element, type: string, o: { x?: number; y?: number; pointerType?: string; pointerId?: number; t?: number }) {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: o.x ?? 0, clientY: o.y ?? 0 });
+    Object.defineProperty(e, "pointerType", { value: o.pointerType ?? "touch" });
+    Object.defineProperty(e, "pointerId", { value: o.pointerId ?? 1 });
+    // React reads a timeStamp of 0 as unset (and uses the clock), so test times start at 1000.
+    Object.defineProperty(e, "timeStamp", { value: 1000 + (o.t ?? 0) });
+    act(() => void el.dispatchEvent(e));
+  }
+  /** Drag from (0, 0) to (dx, dy) over `ms`. */
+  function drag(el: Element, dx: number, dy = 0, o: { pointerType?: string; ms?: number } = {}) {
+    pointer(el, "pointerdown", { ...o, t: 0 });
+    pointer(el, "pointermove", { ...o, x: dx / 2, y: dy / 2, t: 20 });
+    pointer(el, "pointermove", { ...o, x: dx, y: dy, t: 40 });
+    pointer(el, "pointerup", { ...o, x: dx, y: dy, t: o.ms ?? 300 });
+  }
+
+  it("moves to the next or previous file with a one-finger swipe on the content", () => {
+    store.setFiles([{ id: "id-1" }, { id: "id-2" }]);
+    const props = viewerProps({ activeFileHasPrev: true, activeFileHasNext: true });
+    render(<FileViewer {...props} />);
+    const content = dialog()!.querySelector(".viewer__content")!;
+    drag(content, -80);
+    expect(props.onSelectActiveFile).toHaveBeenLastCalledWith("next");
+    drag(content, 80);
+    expect(props.onSelectActiveFile).toHaveBeenLastCalledWith("prev");
+    expect(props.onSelectActiveFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("follows the finger while it moves and lets go when the swipe is too short", () => {
+    const props = viewerProps({ activeFileHasPrev: true, activeFileHasNext: true });
+    render(<FileViewer {...props} />);
+    const content = dialog()!.querySelector<HTMLElement>(".viewer__content")!;
+    pointer(content, "pointerdown", {});
+    pointer(content, "pointermove", { x: -30 });
+    expect(content.style.getPropertyValue("--swipe-dx")).toBe("-30px");
+    expect(content.classList.contains("viewer__content--dragging")).toBe(true);
+    pointer(content, "pointerup", { x: -30, t: 300 });
+    expect(content.style.getPropertyValue("--swipe-dx")).toBe("0px");
+    expect(props.onSelectActiveFile).not.toHaveBeenCalled();
+  });
+
+  it("does nothing past the first or last file", () => {
+    const props = viewerProps(); // first file: no previous
+    render(<FileViewer {...props} />);
+    const content = dialog()!.querySelector(".viewer__content")!;
+    drag(content, 100);
+    expect(props.onSelectActiveFile).not.toHaveBeenCalled();
+  });
+
+  it("ignores a mouse drag, a mostly vertical move and a second finger", () => {
+    const props = viewerProps({ activeFileHasPrev: true, activeFileHasNext: true });
+    render(<FileViewer {...props} />);
+    const content = dialog()!.querySelector(".viewer__content")!;
+    drag(content, -100, 0, { pointerType: "mouse" });
+    drag(content, -60, 80);
+    pointer(content, "pointerdown", { pointerId: 1 });
+    pointer(content, "pointerdown", { pointerId: 2 });
+    pointer(content, "pointermove", { pointerId: 1, x: -40 });
+    pointer(content, "pointermove", { pointerId: 1, x: -100, t: 40 });
+    pointer(content, "pointerup", { pointerId: 1, x: -100, t: 300 });
+    pointer(content, "pointerup", { pointerId: 2, x: -100, t: 300 });
+    expect(props.onSelectActiveFile).not.toHaveBeenCalled();
+  });
+
+  it("doesn't swipe from the Previous and Next buttons or from controls in the content", () => {
+    const props = viewerProps({ activeFileHasPrev: true, activeFileHasNext: true });
+    render(<FileViewer {...props} />);
+    const nav = dialog()!.querySelector('[aria-label="Next file"]')!;
+    drag(nav, -100);
+    const content = dialog()!.querySelector(".viewer__content")!;
+    const button = document.createElement("button");
+    content.append(button);
+    drag(button, -100);
+    expect(props.onSelectActiveFile).not.toHaveBeenCalled();
+  });
+
   it("says when a file is too big or has no viewer, and offers Download", () => {
     const download = vi.fn();
     store.setFiles([{ id: "id-1", download }]);

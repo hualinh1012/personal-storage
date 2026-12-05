@@ -38,6 +38,7 @@ vi.mock("@aws-sdk/client-s3", () => {
         "UploadPartCommand",
         "CompleteMultipartUploadCommand",
         "AbortMultipartUploadCommand",
+        "RestoreObjectCommand",
       ].map((n) => [n, command(n.replace(/Command$/, ""))]),
     ),
   };
@@ -83,6 +84,77 @@ describe("s3DriveStorage", () => {
     ]);
     expect(listing.folders).toEqual(["Global/x/", "Global/y/"]);
     expect(sent.map((s) => s.input.Delimiter)).toEqual(["/", "/"]);
+    expect(sent.map((s) => s.input.OptionalObjectAttributes)).toEqual([["RestoreStatus"], ["RestoreStatus"]]);
+  });
+
+  it("copies into Deep Archive with StorageClass, and sends none for a plain copy", async () => {
+    await storage().copy("Global/a.jpg", "Archived/Global/a.jpg", { storageClass: "DEEP_ARCHIVE" });
+    await storage().copy("Archived/Global/a.jpg", "Global/a.jpg");
+    expect(sent.map((s) => s.input)).toEqual([
+      { Bucket: "files", Key: "Archived/Global/a.jpg", CopySource: "files/Global/a.jpg", StorageClass: "DEEP_ARCHIVE" },
+      { Bucket: "files", Key: "Global/a.jpg", CopySource: "files/Archived/Global/a.jpg" },
+    ]);
+  });
+
+  it("lists storage class and restore status", async () => {
+    const until = new Date(Date.UTC(2026, 11, 10));
+    respond = () => ({
+      Contents: [
+        { Key: "Archived/a", Size: 1, StorageClass: "DEEP_ARCHIVE" },
+        { Key: "Archived/b", Size: 1, StorageClass: "DEEP_ARCHIVE", RestoreStatus: { IsRestoreInProgress: true } },
+        { Key: "Archived/c", Size: 1, StorageClass: "DEEP_ARCHIVE", RestoreStatus: { IsRestoreInProgress: false, RestoreExpiryDate: until } },
+        { Key: "Archived/d", Size: 1 },
+      ],
+    });
+    const { files } = await storage().listFolder("Archived/");
+    expect(files.map(({ key, storageClass, retrieval }) => ({ key, storageClass, retrieval }))).toEqual([
+      { key: "Archived/a", storageClass: "DEEP_ARCHIVE", retrieval: undefined },
+      { key: "Archived/b", storageClass: "DEEP_ARCHIVE", retrieval: { state: "in-progress" } },
+      { key: "Archived/c", storageClass: "DEEP_ARCHIVE", retrieval: { state: "ready", until } },
+      { key: "Archived/d", storageClass: "STANDARD", retrieval: undefined },
+    ]);
+  });
+
+  it("retrieves with one RestoreObject carrying the days and tier", async () => {
+    await storage().retrieve("Archived/Tết/a b.jpg", { days: 7, tier: "Bulk" });
+    expect(sent).toEqual([
+      {
+        command: "RestoreObject",
+        input: { Bucket: "files", Key: "Archived/Tết/a b.jpg", RestoreRequest: { Days: 7, GlacierJobParameters: { Tier: "Bulk" } } },
+      },
+    ]);
+  });
+
+  it("treats a retrieval already in progress (409) as success, and maps other failures", async () => {
+    respond = () => Object.assign(new Error("Object restore is already in progress"), { name: "RestoreAlreadyInProgress", $metadata: { httpStatusCode: 409 } });
+    await expect(storage().retrieve("Archived/a.jpg", { days: 1, tier: "Bulk" })).resolves.toBeUndefined();
+    respond = () =>
+      Object.assign(new Error("The operation is not valid for the object's storage class"), { name: "InvalidObjectState", $metadata: { httpStatusCode: 403 } });
+    await expect(storage().retrieve("Global/a.jpg", { days: 1, tier: "Bulk" })).rejects.toMatchObject({ kind: "InvalidObjectState" });
+  });
+
+  it("reads archive status from HeadObject: StorageClass and the Restore header", async () => {
+    respond = () => ({ StorageClass: "DEEP_ARCHIVE", Restore: 'ongoing-request="false", expiry-date="Fri, 11 Dec 2026 00:00:00 GMT"' });
+    expect(await storage().archiveStatus("Archived/a.jpg")).toEqual({
+      storageClass: "DEEP_ARCHIVE",
+      retrieval: { state: "ready", until: new Date(Date.UTC(2026, 11, 11)) },
+    });
+    expect(sent[0]).toEqual({ command: "HeadObject", input: { Bucket: "files", Key: "Archived/a.jpg" } });
+    respond = () => ({ StorageClass: "DEEP_ARCHIVE", Restore: 'ongoing-request="true"' });
+    expect(await storage().archiveStatus("Archived/a.jpg")).toEqual({ storageClass: "DEEP_ARCHIVE", retrieval: { state: "in-progress" } });
+    respond = () => ({});
+    expect(await storage().archiveStatus("Global/a.jpg")).toEqual({ storageClass: "STANDARD" });
+    respond = () => ({ name: "NotFound", message: "UnknownError", $metadata: { httpStatusCode: 404 } });
+    expect(isNotFound(await storage().archiveStatus("Global/x.jpg").catch((e: unknown) => e))).toBe(true);
+  });
+
+  it("maps a 403 InvalidObjectState on read and copy to its own kind, other 403s stay AccessDenied", async () => {
+    respond = () =>
+      Object.assign(new Error("The operation is not valid for the object's storage class"), { name: "InvalidObjectState", $metadata: { httpStatusCode: 403 } });
+    await expect(storage().read("Archived/a.jpg")).rejects.toMatchObject({ kind: "InvalidObjectState" });
+    await expect(storage().copy("Archived/a.jpg", "Global/a.jpg")).rejects.toMatchObject({ kind: "InvalidObjectState" });
+    respond = () => Object.assign(new Error("Access Denied"), { name: "AccessDenied", $metadata: { httpStatusCode: 403 } });
+    await expect(storage().read("Archived/a.jpg")).rejects.toMatchObject({ kind: "AccessDenied" });
   });
 
   it("lists versions and delete markers across pages, each key newest first", async () => {
