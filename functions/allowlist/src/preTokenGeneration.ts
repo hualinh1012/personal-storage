@@ -1,5 +1,5 @@
 import type { PreTokenGenerationTriggerEvent } from "aws-lambda";
-import { isAllowed, parseAllowlist } from "./allowlist";
+import { isAllowed, normalizeEmail, parseAllowlist } from "./allowlist";
 import { accessClaims, accessFor, parseAccess } from "./access";
 
 export async function handler(event: PreTokenGenerationTriggerEvent): Promise<PreTokenGenerationTriggerEvent> {
@@ -13,7 +13,7 @@ export async function handler(event: PreTokenGenerationTriggerEvent): Promise<Pr
   const access = accessFor(email, parseAccess(process.env.ACCESS_LEVELS));
   // One usage line per issued token set, written last so a denied or malformed
   // sign-in writes nothing. Only these three fields: no token, claim or file name.
-  console.log(JSON.stringify({ event: "token", email: email.trim().toLowerCase(), source: event.triggerSource }));
+  console.log(JSON.stringify({ event: "token", email: normalizeEmail(email), source: event.triggerSource }));
   event.response = {
     ...event.response,
     claimsOverrideDetails: {
