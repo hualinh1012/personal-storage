@@ -91,6 +91,12 @@ describe("preTokenGeneration usage line", () => {
     expect(logSpy).not.toHaveBeenCalled();
   });
 
+  it("writes no line when a removed person is denied on refresh", async () => {
+    process.env.ALLOWED_EMAILS = "";
+    await expect(preTokenGeneration(tokenEvent("TokenGeneration_RefreshTokens", "mom@gmail.com"))).rejects.toThrow("ACCESS_DENIED");
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
   it("writes no line when ACCESS_LEVELS is malformed", async () => {
     process.env.ACCESS_LEVELS = "CHANGE_ME";
     await expect(preTokenGeneration(tokenEvent("TokenGeneration_HostedAuth", "mom@gmail.com"))).rejects.toThrow(/not valid JSON/);
