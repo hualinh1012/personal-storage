@@ -14,7 +14,7 @@ The product's docs win on product facts. Product rules stricter than the factory
 ## Workflows
 
 - PR checks: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), mirrored in the repo's `commands`.
-- Release and deploy: [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), run only by hand ([ADR 0017](../docs/adr/0017-github-actions-starts-codepipeline-with-oidc.md), [ADR 0018](../docs/adr/0018-deploys-run-only-by-hand.md)); operating it in [docs/deployment.md](../docs/deployment.md). Mirrored in `deploy.verify`.
+- Release and deploy: [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml), run only by hand ([ADR 0017](../docs/adr/0017-github-actions-starts-codepipeline-with-oidc.md), [ADR 0021](../docs/adr/0021-deploys-run-only-by-hand.md)); operating it in [docs/deployment.md](../docs/deployment.md). Mirrored in `deploy.verify`.
 - Review and approval rules: [Architecture Contract, parties, roles and waivers](../docs/architecture/architecture-contract.md#1-parties-and-roles).
 
 ## Docs
