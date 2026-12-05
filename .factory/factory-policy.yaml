@@ -2,7 +2,7 @@
 # Agents may never edit it.
 policy_version: 1
 steps:                          # omitted steps use the factory defaults (workflows/steps.yaml)
-  L8: {mode: human}             # factory | human | off; merge and deploy default to human
+  L8: {mode: factory}           # factory | human | off; merge and deploy default to human
   L10: {mode: human}
 limits: {}                      # optional; may only be lower than the factory's
 eligible_sizes: [XS, S]

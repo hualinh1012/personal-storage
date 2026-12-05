@@ -240,17 +240,27 @@ stops while the required ones are still placeholders or invalid (`terraform_data
 ```mermaid
 flowchart LR
     SSM["SSM /family-drive/*"] -->|"data sources by name<br/>(infra/foundation_inputs.tf)"| TF["App stack resources"]
-    TF -->|"terraform output -json<br/>(infra/outputs.tf)"| WC["scripts/write-config.sh<br/>(rename map, all keys required)"]
+    TF -->|"terraform output -json<br/>(infra/outputs.tf)"| WC["scripts/write-config.sh<br/>(all keys required)"]
+    MF["web/src/configKeys.json<br/>(SPA key → Terraform output)"] --> WC
+    MF --> LC
     WC --> CJ["web/public/config.json<br/>(git-ignored, uploaded no-cache)"]
-    CJ -->|"fetch, no-store"| LC["loadConfig()<br/>web/src/config.ts"]
+    CJ -->|"fetch, no-store"| LC["loadConfig() → parseConfig()<br/>web/src/config.ts<br/>(all keys required; googleImport,<br/>deletedRetentionDays parsed)"]
     LC --> AO["toAmplifyOutputs()<br/>hand-built Gen 2 shape"]
     AO --> AC["Amplify.configure"]
-    LC --> GI["googleImportConfig()"]
-    LC --> RD["parseRetentionDays()"]
 ```
 
+The keys are listed once, in the manifest `web/src/configKeys.json`: `write-config.sh` reads it to
+pick the outputs, and `loadConfig()` reads it to check `config.json`. Every key is required on both
+sides; Google import's "not set up" state is the value `CHANGE_ME`, never a missing key.
+`loadConfig()` returns parsed values (`googleImport` from `googleImportConfig()`,
+`deletedRetentionDays` from `parseRetentionDays()`), so `App.tsx` doesn't parse. Two offline tests
+in `ci.yml` (which `deploy.yml` runs before any apply) guard the path: `web/test/configContract.test.ts`
+fails when the manifest names an output `infra/outputs.tf` doesn't declare, and
+`web/test/writeConfig.test.ts` runs the script against a fixture through `TF_OUTPUT_JSON_FILE` and
+`CONFIG_JSON_OUT`.
+
 `config.json` is never committed or hard-coded; the OAuth redirect URIs it implies (`origin + "/"`)
-must match the app client's callback URLs in `infra/auth.tf`. A rework of this path is discussed in #42.
+must match the app client's callback URLs in `infra/auth.tf`.
 
 ## 5. Deployment design
 
@@ -280,7 +290,7 @@ signed in with OIDC as a `family-drive-gh-*` role that may only start and watch 
 
 | Workflow (GitHub Actions) | Trigger | Does |
 |---|---|---|
-| `ci.yml` (no AWS access) | every pull request; called by `deploy.yml` | lint, type-check, test and build both packages; `terraform fmt -check` and offline `validate` of both stacks; the SSM-list check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `ssm.tf`); Trivy IaC scan of `infra/` (fails on high or critical); ShellCheck on every `*.sh`; actionlint on the workflows ([ADR 0016](../adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)) |
+| `ci.yml` (no AWS access) | every pull request; called by `deploy.yml` | lint, type-check, test and build both packages; `terraform fmt -check` and offline `validate` of both stacks; the SSM-list check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `ssm.tf`); Trivy IaC scan of `infra/` (fails on high or critical); Trivy dependency scan of both lockfiles (fails on high or critical CVEs in runtime dependencies, exceptions in `.trivyignore`); both Trivy reports go to GitHub code scanning ([vulnerability-scanning.md](../security/vulnerability-scanning.md)); ShellCheck on every `*.sh`; actionlint on the workflows ([ADR 0016](../adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)) |
 | `deploy.yml` | by hand only (target, optional older commit of `main`); a push to `main` deploys nothing | `ci.yml` on the commit → if the target includes it: approve `foundation`, run the foundation pipeline → if the target includes it: approve `app`, run the deploy pipeline |
 | `destroy.yml` | by hand, with the typed confirmation `destroy-family-drive` | approve `destroy`, run the destroy pipeline |
 | Dependency updates (Dependabot) | weekly, Monday 09:00 Singapore | `.github/dependabot.yml`: one PR for the pinned actions, and per package (`web`, `functions/allowlist`) one grouped minor/patch PR plus one per major (`@aws-amplify/ui-react-storage` always alone: it needs the manual re-check in `web/CLAUDE.md`). Each is checked by `ci.yml`; merging one deploys nothing until `deploy.yml` is run by hand |
