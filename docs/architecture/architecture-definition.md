@@ -312,4 +312,4 @@ exploitable by an outsider; the widest boundary is the pipelines.
 | XSS steals the 30-day refresh token | Ongoing access to files | Careful viewers; CSP | #55: shipped report-only, enforce after checking |
 | A Storage Browser upgrade breaks custom parts | Broken layout or actions | Pinned behaviour notes, playground re-check, feature seam | CLAUDE.md, #40 |
 | Google changes the import scope rules or Testing limits | Import stops | ADR 0008 notes the switch-back path | Watch |
-| Lambda runtime or dependency end of life | Deploys or sign-in break | Track deprecation dates and CVEs | Manual (#22 won't fix) |
+| Lambda runtime or dependency end of life | Deploys or sign-in break | CVE scan in CI; track deprecation dates | CVEs checked on every pull request and deploy; runtimes by hand ([vulnerability-scanning.md](../security/vulnerability-scanning.md), #22) |

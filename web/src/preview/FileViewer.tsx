@@ -1,14 +1,16 @@
-import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
+import { createElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { positionOf, useOpenFileMode, useOpenFileStore } from "../driveHost/openFile";
 import { Icon } from "../theme/Icon";
 import { extensionOf, fileName, folderOf, formatSize, positionText } from "./fileInfo";
 import { filePreviewConfig, previewDisplayText } from "./registry";
+import { useSwipe } from "./useSwipe";
 
 /*
  * Storage Browser's `FilePreview` slot, drawn our way:
  * a click on a file's name opens it full screen in a popup, with Previous and
- * Next (buttons, ← and →) through the page's files, Download and Close (Esc).
+ * Next (buttons, ← and →, or a one-finger swipe on a phone) through the page's files,
+ * Download and Close (Esc).
  * ⋮ → View info opens the panel beside the list instead: the file's details,
  * Download, and Open (the popup). Storage Browser still decides which file is
  * open, fetches its properties and a short-lived URL, and applies the size
@@ -89,6 +91,8 @@ function ViewerDialog(props: OpenProps) {
   const close = () => onSelectActiveFile?.(undefined);
   const prev = () => activeFileHasPrev && onSelectActiveFile?.("prev");
   const next = () => activeFileHasNext && onSelectActiveFile?.("next");
+  // A one-finger swipe on the content does the same as the buttons (touch only).
+  const { handlers, offset, dragging } = useSwipe({ onPrev: prev, onNext: next, hasPrev: !!activeFileHasPrev, hasNext: !!activeFileHasNext });
 
   // Keys while it's open: ← and → move through the files, Esc closes.
   useEffect(() => {
@@ -128,7 +132,11 @@ function ViewerDialog(props: OpenProps) {
         <button type="button" className="icon-button viewer__nav viewer__nav--prev" aria-label="Previous file" disabled={!activeFileHasPrev} onClick={prev}>
           <Icon name="chevron_left" />
         </button>
-        <div className="viewer__content">
+        <div
+          className={dragging ? "viewer__content viewer__content--dragging" : "viewer__content"}
+          style={{ "--swipe-dx": `${offset}px` } as CSSProperties}
+          {...handlers}
+        >
           <ViewerContent {...props} name={name} />
         </div>
         <button type="button" className="icon-button viewer__nav viewer__nav--next" aria-label="Next file" disabled={!activeFileHasNext} onClick={next}>

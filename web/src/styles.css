@@ -25,6 +25,8 @@
   --md-shape-large: 16px;
   --md-shape-medium: 12px;
   --md-shape-small: 8px;
+  --md-motion-duration-short: 200ms;
+  --md-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
   --md-elevation-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0, 0.15);
   /* The sidebar's width; the top bar's brand takes the same, so the search lines up with the file list. */
   --sidebar-width: 256px;
@@ -272,8 +274,11 @@ a.button-link .icon { font-size: 18px; }
 .viewer__title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .viewer__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }
 .viewer__meta { font-size: 0.8125rem; color: rgba(255, 255, 255, 0.72); }
-.viewer__stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.5rem 1rem; }
-.viewer__content { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
+.viewer__stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.5rem 1rem; touch-action: pan-y pinch-zoom; }
+/* Follows a swiping finger (--swipe-dx, set by useSwipe) and eases back when let go. */
+.viewer__content { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; transform: translateX(var(--swipe-dx, 0)); transition: transform var(--md-motion-duration-short) var(--md-motion-easing-standard); }
+.viewer__content--dragging { transition: none; }
+@media (prefers-reduced-motion: reduce) { .viewer__content { transform: none; transition: none; } }
 .viewer__nav { flex: none; width: 48px; height: 48px; background: rgba(0, 0, 0, 0.4); color: #fff; }
 .viewer__nav .icon { font-size: 32px; }
 .viewer__nav:hover:not(:disabled) { background: rgba(0, 0, 0, 0.6); }

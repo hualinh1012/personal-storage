@@ -251,7 +251,7 @@ up to an hour.
 | Identity Pool, authenticated role, principal tags | `infra/identity.tf` | |
 | SSM inputs, normalisation and preconditions | `infra/foundation_inputs.tf` | `terraform plan` stops on bad values |
 | SSM parameters (placeholders) | `infra/foundation/ssm.tf` | |
-| Config into the SPA | `infra/outputs.tf`, `scripts/write-config.sh`, `web/src/config.ts` (`loadConfig`, `toAmplifyOutputs`) | `web/test/config.test.ts` |
+| Config into the SPA | `web/src/configKeys.json` (manifest), `infra/outputs.tf`, `scripts/write-config.sh`, `web/src/config.ts` (`loadConfig`, `parseConfig`, `toAmplifyOutputs`) | `web/test/config.test.ts`, `writeConfig.test.ts`, `configContract.test.ts` |
 | App start, routing to landing/denied/drive | `web/src/App.tsx`, `web/src/pages/Landing.tsx`, `AccessDenied.tsx` | |
 | Sign-out, email from the ID token | `web/src/session.ts` | `web/test/session.test.ts` |
 | Access-denied redirect | `web/src/authErrors.ts` | `web/test/authErrors.test.ts` |
@@ -299,7 +299,9 @@ baked into the Lambda environment.
 
 ### `config.json` keys (from Terraform outputs via `scripts/write-config.sh`)
 
-`region`, `userPoolId`, `userPoolClientId`, `cognitoDomain`, `identityPoolId`. `toAmplifyOutputs()`
+Listed once, with the Terraform output each comes from, in `web/src/configKeys.json`; every key
+is required. The sign-in ones are `region`, `userPoolId`, `userPoolClientId`, `cognitoDomain`,
+`identityPoolId`. `toAmplifyOutputs()`
 turns them into Amplify's `auth` block with `identity_providers: ["GOOGLE"]`, scopes
 `openid email profile`, `response_type: "code"` and redirect URIs `origin + "/"`.
 
