@@ -1,8 +1,9 @@
 # Checks every pull request: lint, type-check, test and build each package, check the
-# Terraform offline and scan it (Trivy), check the docs indexes against the files they list,
-# and lint the shell scripts (ShellCheck) and the workflows (actionlint). deploy.yml calls it
-# too (workflow_call), so every commit is checked before it deploys. No AWS credentials here:
-# deploy.yml starts the CodePipelines, which do the deploying (ADR 0016, ADR 0017).
+# Terraform offline, scan it and both lockfiles (Trivy, reported to code scanning), check the
+# docs indexes against the files they list, and lint the shell scripts (ShellCheck) and the
+# workflows (actionlint). deploy.yml calls it too (workflow_call), so every commit is checked
+# before it deploys. No AWS credentials here: deploy.yml starts the CodePipelines, which do
+# the deploying (ADR 0016, ADR 0017).
 name: CI
 
 on:
@@ -90,11 +91,18 @@ jobs:
   # Misconfiguration scan of both Terraform stacks. Trivy is a checksum-pinned release binary,
   # not trivy-action: that action's tags were rewritten in a 2026 supply-chain attack. The
   # checks bundled in the binary are used (--skip-check-update), so results only change when
-  # the version does. Accepted findings are suppressed in place (#trivy:ignore, with a reason).
+  # the version does. Accepted findings are suppressed in place (#trivy:ignore, with a reason
+  # and an exp: date).
+  # Both Trivy jobs also send their report to GitHub code scanning (ci/upload-sarif.sh), except
+  # on pull requests from forks, whose token is read-only. Bump TRIVY_VERSION and TRIVY_SHA256 in
+  # both jobs together (docs/security/vulnerability-scanning.md); Dependabot doesn't.
   iac-scan:
     name: IaC scan (Trivy)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # the SARIF upload
     env:
       TRIVY_VERSION: "0.76.2"
       TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf # trivy_0.76.2_Linux-64bit.tar.gz
@@ -112,8 +120,57 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Report every finding
         run: trivy config --skip-check-update --skip-version-check --exit-code 0 infra
+      - name: Report for code scanning (SARIF)
+        run: trivy config --skip-check-update --skip-version-check --exit-code 0 --format sarif -o "$RUNNER_TEMP/iac.sarif" infra
+      - name: Upload to code scanning
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/upload-sarif.sh "$RUNNER_TEMP/iac.sarif" trivy-iac
       - name: Fail on high or critical
         run: trivy config --skip-check-update --skip-version-check --severity HIGH,CRITICAL --exit-code 1 infra
+
+  # Known vulnerabilities (CVEs) in both packages' lockfiles. Every severity is reported,
+  # development dependencies included; only high or critical in runtime dependencies fail.
+  # Accepted CVEs are in .trivyignore (repo root), each with a reason and an exp: date.
+  # One scan of the repo finds both package-lock.json files (no npm ci here, so no node_modules).
+  vuln-scan:
+    name: Dependency scan (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # the SARIF upload
+    env:
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf # trivy_0.76.2_Linux-64bit.tar.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install Trivy
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Report every finding (development dependencies too)
+        run: trivy fs --scanners vuln --skip-version-check --skip-dirs '**/node_modules' --include-dev-deps --exit-code 0 .
+      - name: Report for code scanning (SARIF)
+        run: >-
+          trivy fs --scanners vuln --skip-version-check --skip-dirs '**/node_modules' --include-dev-deps
+          --skip-db-update --exit-code 0 --format sarif -o "$RUNNER_TEMP/vuln.sarif" .
+      - name: Upload to code scanning
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/upload-sarif.sh "$RUNNER_TEMP/vuln.sarif" trivy-vuln
+      - name: Fail on high or critical in runtime dependencies
+        run: >-
+          trivy fs --scanners vuln --skip-version-check --skip-dirs '**/node_modules'
+          --skip-db-update --severity HIGH,CRITICAL --exit-code 1 .
 
   # The hand-kept indexes: one row per ADR file in docs/adr/README.md, and every relative
   # link in README.md, docs/README.md and docs/adr/README.md resolves. Plain Node, no npm ci.

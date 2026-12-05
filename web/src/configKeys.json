@@ -1,0 +1,13 @@
+{
+  "region": "region",
+  "userPoolId": "user_pool_id",
+  "userPoolClientId": "user_pool_client_id",
+  "cognitoDomain": "cognito_domain",
+  "identityPoolId": "identity_pool_id",
+  "filesBucket": "files_bucket",
+  "appUrl": "app_url",
+  "googleClientId": "google_client_id",
+  "googleApiKey": "google_api_key",
+  "googleProjectNumber": "google_project_number",
+  "deletedRetentionDays": "deleted_retention_days"
+}

@@ -185,7 +185,7 @@ All under `web/src/googleImport/`; tests in `web/test/googleImport.test.ts`.
 
 Wiring elsewhere: `web/src/googleImport/feature.ts` (custom action, view, **+ New** menu item; the
 destination, label and `exitToFolder` come from the drive host), `web/src/config.ts`
-(`googleImportConfig()`), `web/src/playground/mockGoogleImport.ts`.
+(`googleImportConfig()`, called by `loadConfig()`), `web/src/playground/mockGoogleImport.ts`.
 
 The **+ New** item uses the same remount trick as Upload: the host's `openAction` remounts
 Storage Browser into the view for `GOOGLE_IMPORT_ACTION`, and `onExit` remounts it on the folder, which re-lists it.
@@ -199,9 +199,10 @@ Storage Browser into the view for `GOOGLE_IMPORT_ACTION`, and `onExit` remounts 
 | Project number (Picker's app ID) | `/family-drive/google_project_number` (String) | `google_project_number` | `googleProjectNumber` |
 
 - The path is SSM → `data.aws_ssm_parameter.*` in `infra/foundation_inputs.tf` → outputs in
-  `infra/outputs.tf` (`nonsensitive`) → `scripts/write-config.sh` → `config.json` → `loadConfig()`
-  → `googleImportConfig()`. The client secret never leaves Terraform and Cognito.
-- `googleImportConfig()` returns `null` unless all three are present and not `CHANGE_ME`; the view
+  `infra/outputs.tf` (`nonsensitive`) → `scripts/write-config.sh` → `config.json` → `loadConfig()`,
+  whose `googleImport` comes from `googleImportConfig()`. The client secret never leaves Terraform and Cognito.
+- All three keys are required in `config.json` (missing one is a config error); while any is
+  `CHANGE_ME`, `googleImportConfig()` returns `null`; the view
   then says it isn't set up. The API key and project number are deliberately **not** in the deploy
   precondition, so the app deploys without them.
 - **Google Cloud** (same project as sign-in, [setup guide step 10](../guides/setup-from-scratch.md#step-10-optional-google-drive-import)):

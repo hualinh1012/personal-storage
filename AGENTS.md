@@ -104,13 +104,15 @@ JSON `String` `/family-drive/access`; adding a flag touches every layer
 applied only through `bootstrap.sh`; `infra/` is the disposable app stack and finds foundation
 resources by name. Rules in [`infra/CLAUDE.md`](infra/CLAUDE.md).
 
-**Config flow:** Terraform outputs → `scripts/write-config.sh` → `web/public/config.json`
-(git-ignored, never hard-coded) → `loadConfig()` → `toAmplifyOutputs()`, built by hand: Amplify JS
-is only a client library, with no Amplify backend tooling.
+**Config flow:** Terraform outputs → `scripts/write-config.sh` (keys from the manifest
+`web/src/configKeys.json`) → `web/public/config.json` (git-ignored, never hard-coded) → `loadConfig()`
+(same manifest, every key required, returns parsed values) → `toAmplifyOutputs()`, built by hand:
+Amplify JS is only a client library, with no Amplify backend tooling. A new key goes in the manifest
+and needs an `infra/outputs.tf` output (a test checks it).
 
 **Pull-request checks** (GitHub Actions, `.github/workflows/ci.yml`, no AWS access): lint,
 type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, a Trivy IaC scan
-of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), ShellCheck on
+of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), a Trivy dependency scan of both lockfiles (high or critical CVEs in runtime dependencies fail; accepted CVEs in `.trivyignore`); both Trivy reports go to GitHub code scanning. **Every Trivy exception has a reason and an `exp:` date** ([vulnerability-scanning.md](docs/security/vulnerability-scanning.md)), ShellCheck on
 every `*.sh`, actionlint on the workflows, and the docs-index check (`scripts/check-docs-index.mjs`: one
 row per ADR file in `docs/adr/README.md`, and the relative links in `README.md`, `docs/README.md` and
 `docs/adr/README.md` resolve). Dependabot
