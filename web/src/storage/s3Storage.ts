@@ -6,7 +6,7 @@
  * the main bundle.
  */
 import type { S3Client } from "@aws-sdk/client-s3";
-import { DriveStorageError, type DriveStorage, type ObjectVersion, type Retrieval, type StoredFile } from "./driveStorage";
+import { DriveStorageError, withRetrieval, type DriveStorage, type ObjectVersion, type Retrieval, type StoredFile } from "./driveStorage";
 
 export interface S3Target {
   bucket: string;
@@ -151,13 +151,12 @@ export function s3DriveStorage({ bucket, region, credentials }: S3Target): Drive
           );
           for (const o of page.Contents ?? []) {
             if (!o.Key) continue;
-            const retrieval = listedRetrieval(o.RestoreStatus);
             files.push({
               key: o.Key,
               size: o.Size ?? 0,
               lastModified: o.LastModified,
               storageClass: o.StorageClass ?? "STANDARD",
-              ...(retrieval ? { retrieval } : {}),
+              ...withRetrieval(listedRetrieval(o.RestoreStatus)),
             });
           }
           for (const p of page.CommonPrefixes ?? []) if (p.Prefix) folders.push(p.Prefix);
@@ -233,8 +232,7 @@ export function s3DriveStorage({ bucket, region, credentials }: S3Target): Drive
     archiveStatus: (key) =>
       call(async (s3, c) => {
         const head = await c.send(new s3.HeadObjectCommand({ Bucket, Key: key }));
-        const retrieval = parseRestore(head.Restore);
-        return { storageClass: head.StorageClass ?? "STANDARD", ...(retrieval ? { retrieval } : {}) };
+        return { storageClass: head.StorageClass ?? "STANDARD", ...withRetrieval(parseRestore(head.Restore)) };
       }),
 
     write: (key, body, { contentType, signal }) =>

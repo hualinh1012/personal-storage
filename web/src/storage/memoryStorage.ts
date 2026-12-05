@@ -8,6 +8,7 @@
  */
 import {
   DriveStorageError,
+  withRetrieval,
   type DriveStorage,
   type FolderListing,
   type ObjectVersion,
@@ -154,13 +155,12 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
         const slash = rest.indexOf("/");
         if (slash === -1 || key === prefix) {
           const o = current(key)!;
-          const retrieval = retrievalAt(o, now());
           listing.files.push({
             key,
             size: o.size,
             lastModified: o.lastModified,
             storageClass: o.storageClass,
-            ...(retrieval ? { retrieval } : {}),
+            ...withRetrieval(retrievalAt(o, now())),
           });
         } else {
           const folder = prefix + rest.slice(0, slash + 1);
@@ -247,8 +247,7 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
       await latency();
       const o = current(key);
       if (!o) throw notFound(key);
-      const retrieval = retrievalAt(o, now());
-      return { storageClass: o.storageClass, ...(retrieval ? { retrieval } : {}) };
+      return { storageClass: o.storageClass, ...withRetrieval(retrievalAt(o, now())) };
     },
   };
 }
