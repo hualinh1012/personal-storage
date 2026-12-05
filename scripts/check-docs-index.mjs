@@ -12,7 +12,12 @@ const ADR_INDEX = 'docs/adr/README.md';
 const LINK_FILES = ['README.md', 'docs/README.md', 'docs/adr/README.md'];
 const ADR_FILE = /^[0-9].*\.md$/;
 const ROW_NUMBER = /^[0-9]+$/;
-const INLINE_LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+// Link text may hold one level of nested brackets, as in `[a[0]](x)`.
+const INLINE_LINK = /\[(?:[^[\]]|\[[^[\]]*\])*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+// An inline code span: a run of backticks, then anything up to a run of the same length.
+const CODE_SPAN = /(?<!`)(`+)(?!`)[^]*?(?<!`)\1(?!`)/g;
+// A fence line: three or more backticks or tildes (CommonMark allows up to 3 spaces of indent).
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
 // Every problem in the tree, one readable line each. An empty list means the indexes are in step.
@@ -25,8 +30,10 @@ export function checkDocsIndex(root) {
   return problems;
 }
 
+// Link targets on one line. Code spans are dropped first: a link shown as code is not a link,
+// and a code span inside link text (``[`a[0]`](x)``) must not hide the link.
 function linkTargets(text) {
-  return [...text.matchAll(INLINE_LINK)].map((match) => match[1]);
+  return [...text.replace(CODE_SPAN, '').matchAll(INLINE_LINK)].map((match) => match[1]);
 }
 
 // Resolves a link target to a path on disk, or null when it is not a relative link we check.
@@ -90,15 +97,23 @@ function checkRelativeLinks(root, file, problems, reported) {
     return;
   }
   const fromDir = path.dirname(filePath);
-  let inFence = false;
+  // The open fence's marker (e.g. "```" or "~~~~"), or null outside a fenced block. Only a run
+  // of the same character, at least as long, closes it.
+  let fence = null;
   readFileSync(filePath, 'utf8')
     .split('\n')
     .forEach((text, index) => {
-      if (/^\s*```/.test(text)) {
-        inFence = !inFence;
+      const marker = FENCE.exec(text)?.[1];
+      if (fence === null && marker !== undefined) {
+        fence = marker;
         return;
       }
-      if (inFence) return;
+      if (fence !== null) {
+        const closes =
+          marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length && text.trim() === marker;
+        if (closes) fence = null;
+        return;
+      }
       for (const target of linkTargets(text)) {
         // Only plain relative links: skip URLs and mailto:, same-page anchors, and <angle> forms.
         if (target.startsWith('#') || target.startsWith('<') || SCHEME.test(target)) continue;

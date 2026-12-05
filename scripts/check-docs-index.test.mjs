@@ -129,6 +129,52 @@ test('links that are not local files are skipped, and so are fenced code blocks'
   assert.deepEqual(checkDocsIndex(root), ['README.md:7: broken link ../../outside.md']);
 });
 
+test('tilde fences and inline code spans are skipped', () => {
+  const root = tree(
+    cleanFiles({
+      'README.md': [
+        '# Root',
+        '~~~markdown',
+        '[example](does-not-exist.md)',
+        '~~~',
+        'Write a link as `[text](does-not-exist.md)` or ``[a `b`](also-missing.md)``.',
+        '',
+      ].join('\n'),
+    }),
+  );
+  assert.deepEqual(checkDocsIndex(root), []);
+});
+
+test('a fence closes only on the same character, at least as long', () => {
+  const root = tree(
+    cleanFiles({
+      'README.md': [
+        '# Root',
+        '````',
+        '~~~',
+        '```',
+        '[inside](does-not-exist.md)',
+        '````',
+        '[outside](missing.md)',
+        '',
+      ].join('\n'),
+    }),
+  );
+  assert.deepEqual(checkDocsIndex(root), ['README.md:7: broken link missing.md']);
+});
+
+test('link text with brackets or code is still checked', () => {
+  const root = tree(
+    cleanFiles({
+      'README.md': '# Root\n\n- [a[0]](gone.md)\n- [`b[1]`](also-gone.md)\n- [`ok`](docs/README.md)\n',
+    }),
+  );
+  assert.deepEqual(checkDocsIndex(root), [
+    'README.md:3: broken link gone.md',
+    'README.md:4: broken link also-gone.md',
+  ]);
+});
+
 test('percent-encoded link targets are decoded before they are checked', () => {
   const root = tree(
     cleanFiles({
