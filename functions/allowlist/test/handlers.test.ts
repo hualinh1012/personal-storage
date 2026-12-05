@@ -68,6 +68,7 @@ describe("preTokenGeneration usage line", () => {
   });
   afterEach(() => {
     logSpy.mockRestore();
+    delete process.env.ACCESS_LEVELS;
   });
 
   it("writes one usage line with exactly event, lower-cased email and source on hosted auth", async () => {
@@ -94,7 +95,6 @@ describe("preTokenGeneration usage line", () => {
     process.env.ACCESS_LEVELS = "CHANGE_ME";
     await expect(preTokenGeneration(tokenEvent("TokenGeneration_HostedAuth", "mom@gmail.com"))).rejects.toThrow(/not valid JSON/);
     expect(logSpy).not.toHaveBeenCalled();
-    delete process.env.ACCESS_LEVELS;
   });
 
   it("never puts access claims, the token or file names in the line", async () => {
@@ -102,7 +102,6 @@ describe("preTokenGeneration usage line", () => {
     await preTokenGeneration(tokenEvent("TokenGeneration_HostedAuth", "mom@gmail.com"));
     const line = logSpy.mock.calls[0][0] as string;
     expect(line).not.toMatch(/write|yes|global_access|personal|trash/);
-    delete process.env.ACCESS_LEVELS;
   });
 });
 
