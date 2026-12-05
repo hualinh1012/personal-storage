@@ -1,6 +1,6 @@
 # Architecture decision records: index
 
-Find the ADRs that govern a change by its code path in the **Governs** column, then open only those. Status and decision are one line each; the ADR file is the authority. Add a row when you add an ADR. Numbers are not renumbered: 0018 is used twice (see both rows).
+Find the ADRs that govern a change by its code path in the **Governs** column, then open only those. Status and decision are one line each; the ADR file is the authority. Add a row when you add an ADR. Numbers are not renumbered; the one exception is 0021, renumbered from 0018 to remove a duplicate number (#120).
 
 | No. | Title | Status | Decision | Governs |
 |---|---|---|---|---|
@@ -20,9 +20,9 @@ Find the ADRs that govern a change by its code path in the **Governs** column, t
 | 0014 | [Custom domain as foundation variables, with Route 53 records in the app stack](0014-custom-domain-as-foundation-variables.md) | Accepted; amends 0004 | Custom domain, ACM certificate and hosted zone are foundation variables read by the app stack. | `infra/foundation/main.tf`, `infra/web.tf` |
 | 0015 | [Drive-style look in Material Design 3, fonts from Google Fonts](0015-drive-look-material-3-with-google-fonts.md) | Accepted | Drive's layout and patterns, no Google branding; Roboto and Material Symbols from Google Fonts. | `web/index.html`, `web/src/theme/`, `infra/web.tf` |
 | 0016 | [Pull-request checks on GitHub Actions, linted with oxlint](0016-pull-request-checks-on-github-actions-with-oxlint.md) | Partly superseded by 0017 | PR checks run lint, test, build and Terraform validate on GitHub Actions with oxlint. | `.github/workflows/ci.yml`, `*/.oxlintrc.json` |
-| 0017 | [GitHub Actions starts the CodePipelines, signed in with OIDC](0017-github-actions-starts-codepipeline-with-oidc.md) | Accepted; amended by 0018 | GitHub Actions starts CodePipeline through OIDC trigger roles; CodePipeline does the deploy. | `.github/workflows/`, `ci/`, `ci/iam/` |
-| 0018 | [Deploys run only by hand](0018-deploys-run-only-by-hand.md) | Accepted; amends 0017 | `deploy.yml` runs only from **Run workflow**, never on a push to `main`. | `.github/workflows/deploy.yml` |
+| 0017 | [GitHub Actions starts the CodePipelines, signed in with OIDC](0017-github-actions-starts-codepipeline-with-oidc.md) | Accepted; amended by 0021 | GitHub Actions starts CodePipeline through OIDC trigger roles; CodePipeline does the deploy. | `.github/workflows/`, `ci/`, `ci/iam/` |
 | 0018 | [No backup copy of the files while the budget is about $2 a month](0018-no-backup-copy-within-a-two-dollar-budget.md) | Accepted | No cross-region or cross-account backup of the files bucket. | `infra/foundation/` (no backup resources) |
 | 0019 | [Active use is counted from one log line per token issue](0019-usage-line-in-the-token-trigger.md) | Accepted | The pre token generation trigger logs one line per token issue to count active use. | `functions/allowlist/src/preTokenGeneration.ts`, `infra/auth.tf` |
 | 0020 | [Writers can restore earlier versions where they can write](0020-writers-restore-earlier-versions.md) | Accepted | People who can write a location can list and restore its earlier versions. | `infra/identity.tf`, `infra/foundation/files.tf`, `web/src/locationPolicy.ts` |
+| 0021 | [Deploys run only by hand](0021-deploys-run-only-by-hand.md) | Accepted; amends 0017 | `deploy.yml` runs only from **Run workflow**, never on a push to `main`. | `.github/workflows/deploy.yml` |
 | 0022 | [Archived folder in S3 Glacier Deep Archive](0022-archived-folder-in-glacier-deep-archive.md) | Accepted; partly supersedes 0013 | Files a person archives move to `Archived/` in Deep Archive, and are retrieved and unarchived in the app; `Global/` and `Personal/` stay without archive tiers. | `infra/identity.tf`, `web/src/locationPolicy.ts`, `web/src/storage/`, Archived folder actions (#127–#132) |
