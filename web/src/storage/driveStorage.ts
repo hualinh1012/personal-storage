@@ -65,6 +65,9 @@ export interface ArchiveStatus {
   retrieval?: Retrieval;
 }
 
+/** The `retrieval` key to spread into a StoredFile or ArchiveStatus: present only when there is one, never `retrieval: undefined`. */
+export const withRetrieval = (retrieval: Retrieval | undefined): { retrieval?: Retrieval } => (retrieval ? { retrieval } : {});
+
 /** One level of a folder, the way S3 lists it with the "/" delimiter. */
 export interface FolderListing {
   /** Objects directly under the prefix, including the folder's own placeholder (the prefix itself) if any. */

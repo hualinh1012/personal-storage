@@ -113,6 +113,9 @@ describe("s3DriveStorage", () => {
       { key: "Archived/c", storageClass: "DEEP_ARCHIVE", retrieval: { state: "ready", until } },
       { key: "Archived/d", storageClass: "STANDARD", retrieval: undefined },
     ]);
+    // The mapping above can't tell a missing key from `retrieval: undefined`, so check the keys directly.
+    expect(files[0]).not.toHaveProperty("retrieval");
+    expect(files[3]).not.toHaveProperty("retrieval");
   });
 
   it("retrieves with one RestoreObject carrying the days and tier", async () => {
@@ -142,8 +145,10 @@ describe("s3DriveStorage", () => {
     expect(sent[0]).toEqual({ command: "HeadObject", input: { Bucket: "files", Key: "Archived/a.jpg" } });
     respond = () => ({ StorageClass: "DEEP_ARCHIVE", Restore: 'ongoing-request="true"' });
     expect(await storage().archiveStatus("Archived/a.jpg")).toEqual({ storageClass: "DEEP_ARCHIVE", retrieval: { state: "in-progress" } });
+    respond = () => ({ StorageClass: "DEEP_ARCHIVE" });
+    expect(await storage().archiveStatus("Archived/a.jpg")).toStrictEqual({ storageClass: "DEEP_ARCHIVE" });
     respond = () => ({});
-    expect(await storage().archiveStatus("Global/a.jpg")).toEqual({ storageClass: "STANDARD" });
+    expect(await storage().archiveStatus("Global/a.jpg")).toStrictEqual({ storageClass: "STANDARD" });
     respond = () => ({ name: "NotFound", message: "UnknownError", $metadata: { httpStatusCode: 404 } });
     expect(isNotFound(await storage().archiveStatus("Global/x.jpg").catch((e: unknown) => e))).toBe(true);
   });

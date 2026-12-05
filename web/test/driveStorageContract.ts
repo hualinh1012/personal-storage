@@ -205,18 +205,18 @@ export function driveStorageContract(name: string, make: () => { storage: DriveS
 
       it("copies into DEEP_ARCHIVE: status and listing report it, with no retrieval", async () => {
         const { s, p, key } = await archived();
-        expect(await s.archiveStatus(key)).toEqual({ storageClass: "DEEP_ARCHIVE" });
+        expect(await s.archiveStatus(key)).toStrictEqual({ storageClass: "DEEP_ARCHIVE" });
         const [file] = (await s.listFolder(`${p}arch/`)).files;
         expect(file).toMatchObject({ key, storageClass: "DEEP_ARCHIVE" });
-        expect(file.retrieval).toBeUndefined();
+        expect(file).not.toHaveProperty("retrieval");
       });
 
       it("a plain copy and a write are STANDARD", async () => {
         const { s, p, put } = setup();
         await put("std.txt", "plain");
         await s.copy(`${p}std.txt`, `${p}std copy.txt`);
-        expect(await s.archiveStatus(`${p}std.txt`)).toEqual({ storageClass: "STANDARD" });
-        expect(await s.archiveStatus(`${p}std copy.txt`)).toEqual({ storageClass: "STANDARD" });
+        expect(await s.archiveStatus(`${p}std.txt`)).toStrictEqual({ storageClass: "STANDARD" });
+        expect(await s.archiveStatus(`${p}std copy.txt`)).toStrictEqual({ storageClass: "STANDARD" });
         const listed = (await s.listFolder(p)).files.find((f) => f.key === `${p}std.txt`);
         expect(listed?.storageClass).toBe("STANDARD");
       });
