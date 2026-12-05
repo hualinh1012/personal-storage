@@ -35,7 +35,7 @@ here it is scaled to a project with one owner, occasional contributors and codin
    [deployment.md](../deployment.md).
 6. **No secrets in the repository.** Values go to SSM or the environment's secrets, never into code,
    docs, tickets or commit messages.
-7. **The storage rules** hold: no archive tier or Glacier class (ADR 0013); never suspend versioning;
+7. **The storage rules** hold: no archive tier, and no Glacier class outside `Archived/` (ADR 0013, 0022); never suspend versioning;
    `prevent_destroy` stays on foundation resources.
 
 ## 3. Conformance checklist (every PR)
@@ -46,7 +46,7 @@ Copy into the PR description and tick what applies; explain any box left unticke
 ### Architecture conformance
 - [ ] Ticket linked; it was `ready-for-agent` / `ready-for-human` (or the owner asked for it)
 - [ ] Respects ADRs: none contradicted, or a new ADR is included
-- [ ] Checks: the CI workflow is green (lint, type-check, tests, build, Terraform fmt/validate, Trivy, ShellCheck, actionlint); new rules have tests
+- [ ] Checks: the CI workflow is green (lint, type-check, tests, build, Terraform fmt/validate, SSM-list check, Trivy, ShellCheck, actionlint); new rules have tests
 - [ ] Terraform: `terraform fmt -check -recursive infra` and `validate` pass (if `infra/` changed)
 - [ ] IAM: permissions changed only in `infra/identity.tf`; UI hiding matches through `web/src/locationPolicy.ts` and its test table (if access changed)
 - [ ] Pipeline policy: new AWS actions added to `ci/iam/`, re-attach noted for the owner (if resources changed)

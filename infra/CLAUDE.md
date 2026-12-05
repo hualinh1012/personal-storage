@@ -25,6 +25,8 @@ stacks, pipelines) and the feature docs' AWS sections.
   never overwrites real values. `deleted_retention_days` and the custom domain's three
   (`custom_domain`, `certificate_arn`, `hosted_zone_id`) are Terraform-owned instead: change the
   foundation variables in `foundation/main.tf`, never the parameters.
+- A new SSM parameter in `foundation/ssm.tf` also goes in `import_existing()`'s list in
+  `foundation/bootstrap.sh`; `ci/check-ssm-list.sh` fails CI otherwise.
 
 ## Rules that must not break
 
@@ -40,10 +42,12 @@ stacks, pipelines) and the feature docs' AWS sections.
   the change is pushed. Never add them to `ci/iam/github-trigger-*.json`: the GitHub trigger roles
   only start and watch one pipeline each, and their trust names one GitHub Environment
   ([ADR 0017](../docs/adr/0017-github-actions-starts-codepipeline-with-oidc.md)).
-- **Never add `aws_s3_bucket_intelligent_tiering_configuration` or a Glacier class.** Archived
-  objects break download, preview, Move and Delete
-  ([ADR 0013](../docs/adr/0013-files-in-intelligent-tiering-without-archive-tiers.md)). Never
-  suspend versioning.
+- **Never add `aws_s3_bucket_intelligent_tiering_configuration`, or a Glacier class outside
+  `Archived/`.** Archived objects break download, preview, Move and Delete
+  ([ADR 0013](../docs/adr/0013-files-in-intelligent-tiering-without-archive-tiers.md)). The
+  Archived folder is the one exception, where reads wait for a retrieval
+  ([ADR 0022](../docs/adr/0022-archived-folder-in-glacier-deep-archive.md)). Never suspend
+  versioning.
 - **`local.app_url`** (`storage.tf`) is the only trusted origin: it drives Cognito's URLs, the
   files bucket's CORS and `config.json`. `dev_origin` stays empty in production (#57).
 - **`local.csp`** (`web.tf`) lists exact hosts. Keep the Google hosts (`accounts.google.com`,

@@ -6,7 +6,7 @@
  * the main bundle.
  */
 import type { S3Client } from "@aws-sdk/client-s3";
-import { DriveStorageError, type DriveStorage, type ObjectVersion, type StoredFile } from "./driveStorage";
+import { DriveStorageError, withRetrieval, type DriveStorage, type ObjectVersion, type Retrieval, type StoredFile } from "./driveStorage";
 
 export interface S3Target {
   bucket: string;
@@ -34,6 +34,13 @@ export function toStorageError(error: unknown): DriveStorageError {
   // HEAD responses have no body, so the SDK has only the status to go on ("UnknownError").
   const message = e.message && e.message !== "UnknownError" ? e.message : undefined;
   if (e.name === "AbortError") return new DriveStorageError("Aborted", message ?? "Cancelled", { cause: error });
+  // Before the 403 rule: S3 answers a GET or copy of an un-retrieved Deep Archive object with 403 InvalidObjectState.
+  // The SDK also models CopyObject on an archived source as ObjectNotInActiveTierError: a fallback for the same case.
+  if (e.name === "InvalidObjectState" || e.name === "ObjectNotInActiveTierError") {
+    return new DriveStorageError("InvalidObjectState", message ?? "The operation is not valid for the object's storage class", {
+      cause: error,
+    });
+  }
   if (e.name === "NotFound" || e.name === "NoSuchKey" || e.name === "NoSuchVersion" || status === 404) {
     return new DriveStorageError("NotFound", message ?? "Not Found", { cause: error });
   }
@@ -41,6 +48,29 @@ export function toStorageError(error: unknown): DriveStorageError {
     return new DriveStorageError("AccessDenied", message ?? "Access Denied", { cause: error });
   }
   return new DriveStorageError("Other", message ?? e.name ?? String(error), { cause: error });
+}
+
+/**
+ * S3's `x-amz-restore` header (HeadObject's `Restore`) as a retrieval:
+ * `ongoing-request="true"` is in progress; `ongoing-request="false",
+ * expiry-date="Fri, 21 Dec 2012 00:00:00 GMT"` is ready until that date.
+ * Absent or unreadable: none.
+ */
+export function parseRestore(header?: string): Retrieval | undefined {
+  if (!header) return undefined;
+  const ongoing = /ongoing-request="(true|false)"/.exec(header)?.[1];
+  if (ongoing === "true") return { state: "in-progress" };
+  if (ongoing !== "false") return undefined;
+  const expiry = /expiry-date="([^"]+)"/.exec(header)?.[1];
+  const until = expiry ? new Date(expiry) : undefined;
+  return until && !Number.isNaN(until.getTime()) ? { state: "ready", until } : undefined;
+}
+
+/** A listing's RestoreStatus as a retrieval. */
+function listedRetrieval(status?: { IsRestoreInProgress?: boolean; RestoreExpiryDate?: Date }): Retrieval | undefined {
+  if (!status) return undefined;
+  if (status.IsRestoreInProgress) return { state: "in-progress" };
+  return status.RestoreExpiryDate ? { state: "ready", until: status.RestoreExpiryDate } : undefined;
 }
 
 const bytes = async (body: Blob | Uint8Array) => (body instanceof Uint8Array ? body : new Uint8Array(await body.arrayBuffer()));
@@ -78,11 +108,18 @@ export function s3DriveStorage({ bucket, region, credentials }: S3Target): Drive
       }
     },
 
-    copy: (sourceKey, destinationKey) =>
-      // Single-request copy: S3's limit is 5 GB.
-      call((s3, c) => c.send(new s3.CopyObjectCommand({ Bucket, Key: destinationKey, CopySource: copySource(bucket, sourceKey) }))).then(
-        () => undefined,
-      ),
+    copy: (sourceKey, destinationKey, options) =>
+      // Single-request copy: S3's limit is 5 GB. No StorageClass means STANDARD.
+      call((s3, c) =>
+        c.send(
+          new s3.CopyObjectCommand({
+            Bucket,
+            Key: destinationKey,
+            CopySource: copySource(bucket, sourceKey),
+            ...(options?.storageClass ? { StorageClass: options.storageClass } : {}),
+          }),
+        ),
+      ).then(() => undefined),
 
     remove: (key) => call((s3, c) => c.send(new s3.DeleteObjectCommand({ Bucket, Key: key }))).then(() => undefined),
 
@@ -104,8 +141,25 @@ export function s3DriveStorage({ bucket, region, credentials }: S3Target): Drive
         const folders: string[] = [];
         let ContinuationToken: string | undefined;
         do {
-          const page = await c.send(new s3.ListObjectsV2Command({ Bucket, Prefix: prefix, Delimiter: "/", ContinuationToken }));
-          for (const o of page.Contents ?? []) if (o.Key) files.push({ key: o.Key, size: o.Size ?? 0, lastModified: o.LastModified });
+          const page = await c.send(
+            new s3.ListObjectsV2Command({
+              Bucket,
+              Prefix: prefix,
+              Delimiter: "/",
+              ContinuationToken,
+              OptionalObjectAttributes: ["RestoreStatus"],
+            }),
+          );
+          for (const o of page.Contents ?? []) {
+            if (!o.Key) continue;
+            files.push({
+              key: o.Key,
+              size: o.Size ?? 0,
+              lastModified: o.LastModified,
+              storageClass: o.StorageClass ?? "STANDARD",
+              ...withRetrieval(listedRetrieval(o.RestoreStatus)),
+            });
+          }
           for (const p of page.CommonPrefixes ?? []) if (p.Prefix) folders.push(p.Prefix);
           ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
         } while (ContinuationToken);
@@ -163,6 +217,23 @@ export function s3DriveStorage({ bucket, region, credentials }: S3Target): Drive
         const out = await c.send(new s3.GetObjectCommand({ Bucket, Key: key }));
         if (!out.Body) throw new DriveStorageError("Other", "The file came back empty from S3.");
         return out.Body.transformToByteArray();
+      }),
+
+    retrieve: (key, { days, tier }) =>
+      call(async (s3, c) => {
+        try {
+          await c.send(new s3.RestoreObjectCommand({ Bucket, Key: key, RestoreRequest: { Days: days, GlacierJobParameters: { Tier: tier } } }));
+        } catch (error) {
+          // 409: a retrieval is already running, so asking again changes nothing.
+          if ((error as SdkError).name === "RestoreAlreadyInProgress") return;
+          throw error;
+        }
+      }),
+
+    archiveStatus: (key) =>
+      call(async (s3, c) => {
+        const head = await c.send(new s3.HeadObjectCommand({ Bucket, Key: key }));
+        return { storageClass: head.StorageClass ?? "STANDARD", ...withRetrieval(parseRestore(head.Restore)) };
       }),
 
     write: (key, body, { contentType, signal }) =>

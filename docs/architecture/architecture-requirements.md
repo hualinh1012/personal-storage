@@ -62,7 +62,7 @@ says how changes are checked against this document.
 | NFR-S5 | Changing production requires review. | `main` protected; every pipeline run approved in a GitHub Environment (ADR 0017) | §7 | #52 | Met |
 | NFR-S6 | Pipelines can't grant themselves more than the app needs. | Permissions boundary on created roles | §7 | #53 | Met (`family-drive-boundary`; the owner checks it with the IAM policy simulator) |
 | NFR-S7 | Production trusts only its own origin. | No `localhost` in callbacks, CORS or Google origins | §7 | #57 | Met in Terraform (`dev_origin` empty by default); the owner removes the Google `localhost` entries |
-| NFR-S8 | No known high or critical vulnerability ships. | `npm audit` clean in both packages; IaC scan triaged | §7 | #12 (baseline), #22 (won't fix: continuous), #103 (IaC scan in CI) | Met: `npm audit` clean; Trivy finds no unaccepted high or critical issue in `infra/`, checked on every pull request |
+| NFR-S8 | No known high or critical vulnerability ships. | `npm audit` clean in both packages; IaC scan triaged | §7 | #12 (baseline), #103 (IaC scan in CI), #22 (dependency scan in CI) | Met: Trivy finds no unaccepted high or critical CVE in runtime dependencies and no unaccepted high or critical issue in `infra/`, checked on every pull request and before every deploy; exceptions expire ([vulnerability-scanning.md](../security/vulnerability-scanning.md)) |
 
 ### Privacy
 
@@ -76,7 +76,7 @@ says how changes are checked against this document.
 
 | ID | Requirement | Measure | Delivered by | Status |
 |---|---|---|---|---|
-| NFR-A1 | Every file is always readable at once. | No archive storage class or archive tier | ADR 0013 | Met |
+| NFR-A1 | Every file outside the Archived folder is always readable at once. | No archive storage class or archive tier outside `Archived/` | ADR 0013, ADR 0022 | Met |
 | NFR-A2 | Rebuilding the app never touches the files or settings. | App stack destroy and redeploy keeps the foundation | ADR 0004 | Met |
 | NFR-A3 | Mistakes are recoverable for 30 days. | Versioning + Deleted folder | ADR 0006, 0011, 0012 | Met |
 | NFR-A4 | The files survive loss of the bucket or the account. | Independent backup | #54 | Accepted gap (cost) |

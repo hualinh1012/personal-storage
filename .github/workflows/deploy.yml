@@ -75,6 +75,9 @@ jobs:
     name: Checks
     needs: changes
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      security-events: write # ci.yml's Trivy jobs upload SARIF to code scanning
     with:
       ref: ${{ needs.changes.outputs.sha }}
 

@@ -219,7 +219,8 @@ sequenceDiagram
 `deleted_retention_days` (foundation `main.tf`, default 30) → lifecycle rule and SSM
 `/family-drive/deleted_retention_days` (Terraform-owned) → `data.aws_ssm_parameter` in
 `infra/foundation_inputs.tf` → output `deleted_retention_days` → `scripts/write-config.sh` →
-`config.json` `deletedRetentionDays` → `parseRetentionDays()` in `App.tsx` → `Drive` prop →
+`config.json` `deletedRetentionDays` → `parseRetentionDays()` in `loadConfig()` (`web/src/config.ts`)
+→ `Drive` prop →
 `retentionNote()`. One number feeds both the rule and the note.
 
 ## 5. Code map
@@ -249,7 +250,7 @@ Restore and Delete permanently run over Delete's selection, so they pass `useSta
 | SSM | `/family-drive/access`, `"trash": true` per email | who manages `Deleted/`; set it for at least one person |
 | Terraform (foundation) | `deleted_retention_days` (default 30, whole days ≥ 1) | the lifecycle rule and the SSM value |
 | SSM (Terraform-owned) | `/family-drive/deleted_retention_days` (`String`) | read by the app stack; **change the variable, never the parameter** |
-| `config.json` | `deletedRetentionDays` | the note; missing or invalid → no note |
+| `config.json` | `deletedRetentionDays` | the note; invalid → no note; missing → config error (every key is required) |
 
 Changing the retention: edit the variable, run the foundation pipeline, then the app pipeline
 (which rewrites `config.json`). A shorter value also applies to files already in `Deleted/`.

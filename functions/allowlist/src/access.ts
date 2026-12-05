@@ -1,3 +1,5 @@
+import { normalizeEmail } from "./allowlist";
+
 /**
  * Per-person access levels (issue #15). The SSM parameter /family-drive/access
  * holds JSON keyed by email:
@@ -48,7 +50,7 @@ export function parseAccess(raw: string | undefined): AccessMap {
   if (!isPlainObject(parsed)) throw new Error("access levels must be a JSON object keyed by email");
 
   for (const [rawEmail, entry] of Object.entries(parsed)) {
-    const email = rawEmail.trim().toLowerCase();
+    const email = normalizeEmail(rawEmail);
     if (!email) throw new Error("access levels contain an empty email");
     if (map.has(email)) throw new Error(`access levels list ${email} more than once`);
     if (!isPlainObject(entry)) throw new Error(`access for ${email} must be an object`);
@@ -70,7 +72,7 @@ export function parseAccess(raw: string | undefined): AccessMap {
 }
 
 export function accessFor(email: string, map: AccessMap): Access {
-  return map.get(email.trim().toLowerCase()) ?? DEFAULT_ACCESS;
+  return map.get(normalizeEmail(email)) ?? DEFAULT_ACCESS;
 }
 
 /**
