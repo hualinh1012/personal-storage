@@ -1,6 +1,6 @@
 # Architecture decision records: index
 
-Find the ADRs that govern a change by its code path in the **Governs** column, then open only those. Status and decision are one line each; the ADR file is the authority. Add a row when you add an ADR. Numbers are not renumbered; the one exception is 0021, renumbered from 0018 to remove a duplicate number (#120).
+Find the ADRs that govern a change by its code path in the **Governs** column, then open only those. Status and decision are one line each; the ADR file is the authority. Add a row when you add an ADR: CI (`scripts/check-docs-index.mjs`) fails a pull request when an ADR file has no row or two rows, or a row names a missing file. Numbers are not renumbered; the one exception is 0021, renumbered from 0018 to remove a duplicate number (#120).
 
 | No. | Title | Status | Decision | Governs |
 |---|---|---|---|---|

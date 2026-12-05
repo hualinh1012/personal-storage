@@ -43,6 +43,7 @@ repos:
         && trivy config --skip-check-update --skip-version-check --severity HIGH,CRITICAL --exit-code 1 infra
         && git ls-files -z '*.sh' | xargs -0 shellcheck
         && actionlint
+        && node --test scripts/check-docs-index.test.mjs && node scripts/check-docs-index.mjs
       e2e: >-
         npm --prefix functions/allowlist ci && npm --prefix functions/allowlist run build
         && npm --prefix web ci && npm --prefix web run build
