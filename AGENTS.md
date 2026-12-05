@@ -156,6 +156,7 @@ PR description.
 
 The project uses Matt Pocock's skills (`mattpocock-skills`), not superpowers (turned off in
 `.claude/settings.json`). Docs follow their layout:
+- **[`docs/README.md`](docs/README.md)**: the index of all docs; start here to find the right one.
 - **`docs/architecture/`**: the TOGAF-style architecture (`architecture-definition.md`,
   `architecture-requirements.md`), the **Architecture Contract** (`architecture-contract.md`) and
   `system-design.md` (components and which file implements each, request path, trust boundaries,
