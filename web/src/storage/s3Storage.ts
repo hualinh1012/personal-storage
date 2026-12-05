@@ -35,7 +35,8 @@ export function toStorageError(error: unknown): DriveStorageError {
   const message = e.message && e.message !== "UnknownError" ? e.message : undefined;
   if (e.name === "AbortError") return new DriveStorageError("Aborted", message ?? "Cancelled", { cause: error });
   // Before the 403 rule: S3 answers a GET or copy of an un-retrieved Deep Archive object with 403 InvalidObjectState.
-  if (e.name === "InvalidObjectState") {
+  // The SDK also models CopyObject on an archived source as ObjectNotInActiveTierError: a fallback for the same case.
+  if (e.name === "InvalidObjectState" || e.name === "ObjectNotInActiveTierError") {
     return new DriveStorageError("InvalidObjectState", message ?? "The operation is not valid for the object's storage class", {
       cause: error,
     });

@@ -157,6 +157,17 @@ describe("s3DriveStorage", () => {
     await expect(storage().read("Archived/a.jpg")).rejects.toMatchObject({ kind: "AccessDenied" });
   });
 
+  it("maps ObjectNotInActiveTierError to InvalidObjectState whatever its status, as a fallback", async () => {
+    respond = () =>
+      Object.assign(new Error("The source object is not in the active tier"), { name: "ObjectNotInActiveTierError", $metadata: { httpStatusCode: 403 } });
+    await expect(storage().copy("Archived/a.jpg", "Global/a.jpg")).rejects.toMatchObject({
+      kind: "InvalidObjectState",
+      message: "The source object is not in the active tier",
+    });
+    respond = () => Object.assign(new Error("The source object is not in the active tier"), { name: "ObjectNotInActiveTierError" });
+    await expect(storage().copy("Archived/a.jpg", "Global/a.jpg")).rejects.toMatchObject({ kind: "InvalidObjectState" });
+  });
+
   it("lists versions and delete markers across pages, each key newest first", async () => {
     const t = (s: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, s));
     respond = ({ input }) =>

@@ -202,8 +202,9 @@ the list keeps its full width under it.
   ["RestoreStatus"]` and fills the same `storageClass` and `retrieval` on each file.
 - S3 answers a read or copy of an un-retrieved Deep Archive object with **403
   InvalidObjectState**. `toStorageError` checks that name **before** the 403 rule, so it becomes
-  kind `InvalidObjectState` (`isNotRetrieved`), not AccessDenied. Retrieving an object that isn't
-  archived gets the same kind.
+  kind `InvalidObjectState` (`isNotRetrieved`), not AccessDenied. The SDK's
+  `ObjectNotInActiveTierError` (CopyObject on an archived source) is a fallback that maps to the
+  same kind, whatever its status. Retrieving an object that isn't archived gets the same kind.
 - The files bucket's CORS (`infra/storage.tf`) exposes `x-amz-restore` and `x-amz-storage-class`;
   without them the browser hides both and `archiveStatus` would always say STANDARD. RestoreObject
   is a `POST` with checksum headers, which `allowed_methods` and `allowed_headers = ["*"]` cover.
