@@ -1,6 +1,6 @@
 # Docs index
 
-Routing, not content. Find the row for your code path or task, then read only the doc in that row, and the ADRs it names in [adr/README.md](adr/README.md). Each row says what its doc owns; the doc holds the facts. Add a row when you add a doc.
+Routing, not content. Find the row for your code path or task, then read only the doc in that row, and the ADRs it names in [adr/README.md](adr/README.md). Each row says what its doc owns; the doc holds the facts. Add a row when you add a doc. CI (`scripts/check-docs-index.mjs`) checks that every relative link in this index resolves.
 
 | Area / code path | Read when | Doc | Owns |
 |---|---|---|---|

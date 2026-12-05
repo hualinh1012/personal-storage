@@ -47,6 +47,13 @@ npm test -- test/allowlist.test.ts
 npm test -- -t "denies unverified or missing verification"
 ```
 
+Docs indexes (repo root, plain Node, no `npm ci`):
+
+```bash
+node scripts/check-docs-index.mjs                  # ADR rows match docs/adr/*.md; the index READMEs' relative links resolve
+node --test scripts/check-docs-index.test.mjs      # its tests
+```
+
 Terraform:
 
 ```bash
@@ -106,7 +113,9 @@ and needs an `infra/outputs.tf` output (a test checks it).
 **Pull-request checks** (GitHub Actions, `.github/workflows/ci.yml`, no AWS access): lint,
 type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, a Trivy IaC scan
 of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), a Trivy dependency scan of both lockfiles (high or critical CVEs in runtime dependencies fail; accepted CVEs in `.trivyignore`); both Trivy reports go to GitHub code scanning. **Every Trivy exception has a reason and an `exp:` date** ([vulnerability-scanning.md](docs/security/vulnerability-scanning.md)), ShellCheck on
-every `*.sh` and actionlint on the workflows. Dependabot
+every `*.sh`, actionlint on the workflows, and the docs-index check (`scripts/check-docs-index.mjs`: one
+row per ADR file in `docs/adr/README.md`, and the relative links in `README.md`, `docs/README.md` and
+`docs/adr/README.md` resolve). Dependabot
 (`.github/dependabot.yml`) opens weekly update PRs for the pinned actions and both packages; the
 same checks run on each.
 
