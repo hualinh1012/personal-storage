@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { isAllowed, parseAllowlist } from "../src/allowlist";
+import { isAllowed, normalizeEmail, parseAllowlist } from "../src/allowlist";
+
+describe("normalizeEmail", () => {
+  it("trims surrounding whitespace", () => {
+    expect(normalizeEmail("  a@x.com\t")).toBe("a@x.com");
+  });
+  it("lower-cases mixed case", () => {
+    expect(normalizeEmail("Mom@Gmail.COM")).toBe("mom@gmail.com");
+  });
+  it("leaves an already-normal email unchanged", () => {
+    expect(normalizeEmail("mom@gmail.com")).toBe("mom@gmail.com");
+  });
+});
 
 describe("parseAllowlist", () => {
   it("trims, lower-cases and drops empty entries", () => {
