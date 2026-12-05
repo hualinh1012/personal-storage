@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNotRetrieved } from "../src/storage/driveStorage";
+import { isNotRetrieved, withRetrieval } from "../src/storage/driveStorage";
 import { defaultRetrievalDelay, memoryDriveStorage } from "../src/storage/memoryStorage";
 import { copySource, parseRestore, toStorageError } from "../src/storage/s3Storage";
 import { driveStorageContract } from "./driveStorageContract";
@@ -85,6 +85,15 @@ describe("in-memory adapter: Deep Archive retrieval over time", () => {
     await s.write(key, new TextEncoder().encode("new"), { contentType: "text/plain" });
     const [, archivedVersion] = await s.listVersions(key);
     expect(isNotRetrieved(await s.restoreVersion(archivedVersion).catch((e: unknown) => e))).toBe(true);
+  });
+});
+
+describe("withRetrieval", () => {
+  it("spreads the retrieval in when there is one, and omits the key altogether otherwise", () => {
+    const retrieval = { state: "in-progress" } as const;
+    expect(withRetrieval(retrieval)).toStrictEqual({ retrieval });
+    expect(withRetrieval(undefined)).toStrictEqual({});
+    expect(withRetrieval(undefined)).not.toHaveProperty("retrieval");
   });
 });
 

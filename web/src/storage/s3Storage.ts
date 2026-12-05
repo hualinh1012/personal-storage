@@ -6,7 +6,7 @@
  * the main bundle.
  */
 import type { S3Client } from "@aws-sdk/client-s3";
-import { DriveStorageError, type DriveStorage, type ObjectVersion, type Retrieval, type StoredFile } from "./driveStorage";
+import { DriveStorageError, withRetrieval, type DriveStorage, type ObjectVersion, type Retrieval, type StoredFile } from "./driveStorage";
 
 export interface S3Target {
   bucket: string;
@@ -35,7 +35,8 @@ export function toStorageError(error: unknown): DriveStorageError {
   const message = e.message && e.message !== "UnknownError" ? e.message : undefined;
   if (e.name === "AbortError") return new DriveStorageError("Aborted", message ?? "Cancelled", { cause: error });
   // Before the 403 rule: S3 answers a GET or copy of an un-retrieved Deep Archive object with 403 InvalidObjectState.
-  if (e.name === "InvalidObjectState") {
+  // The SDK also models CopyObject on an archived source as ObjectNotInActiveTierError: a fallback for the same case.
+  if (e.name === "InvalidObjectState" || e.name === "ObjectNotInActiveTierError") {
     return new DriveStorageError("InvalidObjectState", message ?? "The operation is not valid for the object's storage class", {
       cause: error,
     });
@@ -151,13 +152,12 @@ export function s3DriveStorage({ bucket, region, credentials }: S3Target): Drive
           );
           for (const o of page.Contents ?? []) {
             if (!o.Key) continue;
-            const retrieval = listedRetrieval(o.RestoreStatus);
             files.push({
               key: o.Key,
               size: o.Size ?? 0,
               lastModified: o.LastModified,
               storageClass: o.StorageClass ?? "STANDARD",
-              ...(retrieval ? { retrieval } : {}),
+              ...withRetrieval(listedRetrieval(o.RestoreStatus)),
             });
           }
           for (const p of page.CommonPrefixes ?? []) if (p.Prefix) folders.push(p.Prefix);
@@ -233,8 +233,7 @@ export function s3DriveStorage({ bucket, region, credentials }: S3Target): Drive
     archiveStatus: (key) =>
       call(async (s3, c) => {
         const head = await c.send(new s3.HeadObjectCommand({ Bucket, Key: key }));
-        const retrieval = parseRestore(head.Restore);
-        return { storageClass: head.StorageClass ?? "STANDARD", ...(retrieval ? { retrieval } : {}) };
+        return { storageClass: head.StorageClass ?? "STANDARD", ...withRetrieval(parseRestore(head.Restore)) };
       }),
 
     write: (key, body, { contentType, signal }) =>
