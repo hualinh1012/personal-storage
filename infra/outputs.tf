@@ -23,20 +23,21 @@ output "cloudfront_domain" {
   value = aws_cloudfront_distribution.web.domain_name
 }
 
+# Shared sign-in from aws-shared-infra (shared_signin.tf).
 output "user_pool_id" {
-  value = aws_cognito_user_pool.main.id
+  value = data.aws_cognito_user_pool.shared.id
 }
 
 output "user_pool_client_id" {
-  value = aws_cognito_user_pool_client.web.id
+  value = local.app_client_id
 }
 
 output "cognito_domain" {
-  value = "${aws_cognito_user_pool_domain.main.domain}.auth.${var.region}.amazoncognito.com"
+  value = local.cognito_domain
 }
 
 output "identity_pool_id" {
-  value = aws_cognito_identity_pool.main.id
+  value = data.aws_cognito_identity_pool.shared.id
 }
 
 # Public values for the Google Drive import (the client secret stays out).

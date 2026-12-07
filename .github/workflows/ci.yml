@@ -1,9 +1,10 @@
-# Checks every pull request: lint, type-check, test and build each package, check the
+# Checks every pull request: lint, type-check, test and build the web app, check the
 # Terraform offline (with ci/check-ssm-list.sh: bootstrap.sh's SSM import list matches
-# ssm.tf), scan it and both lockfiles (Trivy, reported to code scanning), and lint the shell
-# scripts (ShellCheck) and the workflows (actionlint). deploy.yml calls it too
-# (workflow_call), so every commit is checked before it deploys. No AWS credentials here:
-# deploy.yml starts the CodePipelines, which do the deploying (ADR 0016, ADR 0017).
+# ssm.tf), scan it and the lockfile (Trivy, reported to code scanning), check the docs
+# indexes against the files they list, and lint the shell scripts (ShellCheck) and the
+# workflows (actionlint). deploy.yml calls it too (workflow_call), so every commit is checked
+# before it deploys. No AWS credentials here: deploy.yml starts the CodePipelines, which do
+# the deploying (ADR 0016, ADR 0017).
 name: CI
 
 on:
@@ -24,29 +25,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lambdas:
-    name: Lambdas (functions/allowlist)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: functions/allowlist
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22" # the Lambda runtime (nodejs22.x)
-          cache: npm
-          cache-dependency-path: functions/allowlist/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-
   web:
     name: Web app (web)
     runs-on: ubuntu-latest
@@ -131,10 +109,10 @@ jobs:
       - name: Fail on high or critical
         run: trivy config --skip-check-update --skip-version-check --severity HIGH,CRITICAL --exit-code 1 infra
 
-  # Known vulnerabilities (CVEs) in both packages' lockfiles. Every severity is reported,
+  # Known vulnerabilities (CVEs) in the web package's lockfile. Every severity is reported,
   # development dependencies included; only high or critical in runtime dependencies fail.
   # Accepted CVEs are in .trivyignore (repo root), each with a reason and an exp: date.
-  # One scan of the repo finds both package-lock.json files (no npm ci here, so no node_modules).
+  # One scan of the repo finds every package-lock.json (no npm ci here, so no node_modules).
   vuln-scan:
     name: Dependency scan (Trivy)
     runs-on: ubuntu-latest
@@ -172,6 +150,23 @@ jobs:
         run: >-
           trivy fs --scanners vuln --skip-version-check --skip-dirs '**/node_modules'
           --skip-db-update --severity HIGH,CRITICAL --exit-code 1 .
+
+  # The hand-kept indexes: one row per ADR file in docs/adr/README.md, and every relative
+  # link in README.md, docs/README.md and docs/adr/README.md resolves. Plain Node, no npm ci.
+  docs:
+    name: Docs indexes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - run: node --test scripts/check-docs-index.test.mjs
+      - run: node scripts/check-docs-index.mjs
 
   shellcheck:
     name: ShellCheck

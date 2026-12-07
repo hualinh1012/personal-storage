@@ -2,10 +2,9 @@
 # The app pipeline may create or change a family-drive-* role only with this
 # boundary attached (ci/iam/app-pipeline-policy.json), so whatever policy it
 # writes, the role can never do more than this: S3 on the files bucket's
-# Global/, Personal/ and Deleted/ prefixes (the authenticated role), and
-# writing the trigger Lambdas' logs. It lives here, in the retained foundation
-# (applied by the gated foundation pipeline), because the app pipeline must not
-# be able to edit its own ceiling.
+# Global/, Personal/ and Deleted/ prefixes (the authenticated role). It lives
+# here, in the retained foundation (applied by the gated foundation pipeline),
+# because the app pipeline must not be able to edit its own ceiling.
 #
 # A new permission for an app role must fit inside this boundary: widen it here
 # first, apply the foundation, then change the role in infra/.
@@ -29,15 +28,6 @@ data "aws_iam_policy_document" "boundary" {
       "s3:ListMultipartUploadParts",
     ]
     resources = [for p in ["Global", "Personal", "Deleted"] : "${aws_s3_bucket.files.arn}/${p}/*"]
-  }
-
-  statement {
-    sid     = "TriggerLambdaLogs"
-    actions = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = [
-      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/${var.project}-*",
-      "arn:aws:logs:${var.region}:${local.account_id}:log-group:/aws/lambda/${var.project}-*:*",
-    ]
   }
 }
 

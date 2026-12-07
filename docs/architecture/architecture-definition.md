@@ -120,8 +120,8 @@ erDiagram
 | Version | S3 object version | S3 | noncurrent 30 days (1 day under `Deleted/`) |
 | Deleted file | object under `Deleted/…` with a stamped name | trash managers | 30 days |
 | Location | a prefix (`Global/`, `Personal/<email>/`, `Deleted/`) | IAM policy | permanent |
-| Person, allowlist | SSM `/family-drive/allowed_emails` | owner | until edited |
-| Access level | SSM `/family-drive/access` (JSON) | owner | until edited |
+| Person, allowlist | SSM `/shared-infra/apps/family-drive/allowed_emails` (`aws-shared-infra`) | owner | until edited |
+| Access level | SSM `/shared-infra/apps/family-drive/access` (JSON, `aws-shared-infra`) | owner | until edited |
 | App configuration | SSM parameters → `config.json` | owner / Terraform | per deploy |
 | Infrastructure state | S3 `family-drive-tfstate-<account>` | pipelines | all versions kept |
 
@@ -251,9 +251,9 @@ flowchart TB
 
 | Layer | Control | Where |
 |---|---|---|
-| Identity | Google-only sign-in, verified email, allowlist on every token issue | `infra/auth.tf`, `functions/allowlist/` |
+| Identity | Google-only sign-in, verified email, allowlist on every token issue | `aws-shared-infra/` (`cognito.tf`, `functions/cognito-triggers/`), `infra/shared_signin.tf` |
 | Authorisation | Role policy with `s3:prefix` and `aws:PrincipalTag/{email,global_access,personal,trash}`; fails closed | `infra/identity.tf` |
-| Session | 60-minute tokens, 1-hour credentials, 30-day refresh, server-side token check | `infra/auth.tf`, `infra/identity.tf` |
+| Session | 60-minute tokens, 1-hour credentials, 30-day refresh, server-side token check | `aws-shared-infra/` (`cognito.tf`, `identity_pool.tf`), `infra/identity.tf` |
 | Data | SSE-S3, TLS-only bucket policies, public access blocked, versioning | `infra/foundation/` |
 | Application | No rendering of file content as code (Markdown without HTML, PDF.js without scripts); React escaping; security headers and a Content Security Policy (#55) | `web/src/preview/`, `infra/web.tf` |
 | Third party | Google token in memory only, sent only to Google; API key restricted | `web/src/googleImport/` |

@@ -330,7 +330,7 @@ since S3 never reports a prefix's size.
 | `config.json` | `userPoolId`, `userPoolClientId`, `identityPoolId`, `cognitoDomain` | credentials (see auth doc) |
 | Terraform (`infra/`) | `dev_origin` (empty in production; `http://localhost:5173` for local development) | second CORS origin, only when set |
 | Terraform (foundation) | `deleted_retention_days` (30) | `Deleted/` lifecycle (not `Global/`) |
-| SSM | `/family-drive/access` | who gets `global_access` = `write` |
+| SSM | `/shared-infra/apps/family-drive/access` (`aws-shared-infra`) | who gets `global_access` = `write` |
 
 There are no shared-drive-specific SSM parameters or Google Cloud settings.
 

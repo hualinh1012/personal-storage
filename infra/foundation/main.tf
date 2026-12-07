@@ -1,9 +1,11 @@
 # Foundation stack: long-lived resources that must outlive the app stack in infra/.
 #   - Terraform state bucket (holds this stack's state and the app stack's state)
 #   - Family files bucket (the actual data)
-#   - SSM parameters the deploy reads (Google client, allowed emails, Deleted retention)
-#   - Monthly cost budget with email alerts (budget.tf)
+#   - SSM parameters the deploy reads (Drive import's Google client, Deleted retention,
+#     custom domain)
 #   - Permissions boundary for the app stack's IAM roles (boundary.tf)
+# Sign-in (user pool, allowlist, identity pool), the GitHub OIDC provider and the cost
+# budgets belong to aws-shared-infra in the same account (ADR 0023).
 # Everything here has prevent_destroy. Apply it with ./bootstrap.sh from an admin
 # machine; the CodePipeline only deploys the app stack.
 
@@ -33,6 +35,13 @@ variable "project" {
   default = "family-drive"
 }
 
+# The only account this stack may touch: the provider refuses any other, so the
+# old account (084519186805) can't be applied by mistake.
+variable "account_id" {
+  type    = string
+  default = "160767496912"
+}
+
 variable "region" {
   type    = string
   default = "ap-southeast-1"
@@ -51,19 +60,6 @@ variable "deleted_retention_days" {
   }
 }
 
-# Monthly AWS cost budget in USD (budget.tf). The brief caps the running cost at
-# about $2 a month (measure M1); the owner is emailed at 100% of actual and of
-# forecast spend.
-variable "monthly_budget_usd" {
-  type    = number
-  default = 2
-
-  validation {
-    condition     = var.monthly_budget_usd > 0
-    error_message = "monthly_budget_usd must be greater than 0."
-  }
-}
-
 # Custom domain for the app (ADR 0014). Empty keeps the app at its
 # *.cloudfront.net address; set all three to switch. Written to SSM below
 # (ssm.tf) for the app stack, which checks them before planning. These defaults
@@ -72,23 +68,24 @@ variable "monthly_budget_usd" {
 variable "custom_domain" {
   description = "Host name the app is served at, e.g. drive.example.com. Empty: no custom domain."
   type        = string
-  default     = "drive.linhwas.dev"
+  default     = ""
 }
 
 variable "certificate_arn" {
   description = "Issued ACM certificate in us-east-1 (CloudFront's region) covering custom_domain."
   type        = string
-  default     = "arn:aws:acm:us-east-1:084519186805:certificate/6834d47f-6904-47dd-9778-5434f92628aa"
+  default     = ""
 }
 
 variable "hosted_zone_id" {
   description = "Route 53 hosted zone in this account that holds custom_domain."
   type        = string
-  default     = "Z04788981R8G05XYQJRR6"
+  default     = ""
 }
 
 provider "aws" {
-  region = var.region
+  region              = var.region
+  allowed_account_ids = [var.account_id]
 
   default_tags {
     tags = {

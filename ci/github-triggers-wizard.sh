@@ -176,7 +176,7 @@ finish() {
 # remembered in ci/.github-triggers.env (git-ignored, nothing secret in it).
 
 REGION="ap-southeast-1"
-EXPECTED_ACCOUNT="084519186805"
+EXPECTED_ACCOUNT="160767496912"
 CONSOLE="https://${REGION}.console.aws.amazon.com/codesuite/codepipeline"
 
 # Strip the \r the Windows AWS CLI adds, so comparisons work from Git Bash.

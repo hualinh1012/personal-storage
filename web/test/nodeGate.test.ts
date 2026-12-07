@@ -1,10 +1,11 @@
+/// <reference types="node" />
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // The Node gate that ci/app-env.sh runs. Spawned, not imported, so the test covers the
 // exit code and message the shell sees, on whatever Node runs the test.
-const gate = fileURLToPath(new URL("../../../ci/check-node.mjs", import.meta.url));
+const gate = fileURLToPath(new URL("../../ci/check-node.mjs", import.meta.url));
 
 function check(version: string) {
   return spawnSync(process.execPath, [gate, version], { encoding: "utf8" });
