@@ -74,7 +74,7 @@ variable "custom_domain" {
 variable "certificate_arn" {
   description = "Issued ACM certificate in us-east-1 (CloudFront's region) covering custom_domain."
   type        = string
-  default     = "arn:aws:acm:us-east-1:160767496912:certificate/100f8584-8182-4d94-85df-8cc005a00f22"
+  default     = "arn:aws:acm:us-east-1:160767496912:certificate/6a61540d-96bc-4509-b74b-e05fe4ed4ff7"
 }
 
 variable "hosted_zone_id" {
