@@ -41,6 +41,8 @@ export interface MemorySeed {
   lastModified?: Date;
   body?: MemoryBody | string;
   storageClass?: string;
+  /** A Deep Archive object's retrieval, as `MemoryObject.retrieval`. */
+  retrieval?: { readyAt: Date; expiresAt: Date };
 }
 
 export interface MemoryDriveStorage extends DriveStorage {
@@ -118,6 +120,7 @@ export function memoryDriveStorage(seed: MemorySeed[] = [], options: MemoryOptio
       lastModified: s.lastModified ?? now(),
       body,
       storageClass: s.storageClass ?? "STANDARD",
+      ...(s.retrieval ? { retrieval: s.retrieval } : {}),
     });
   }
 

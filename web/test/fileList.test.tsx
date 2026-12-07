@@ -110,6 +110,22 @@ describe("FileTable, ActionsMenu and Breadcrumb", () => {
       ),
     );
 
+  it("shows a feature's file status next to the name, and a blocked file doesn't open", () => {
+    const onOpen = vi.fn();
+    const host = {
+      ...hostAt("Archived/"),
+      location: { prefix: "Archived/", path: "Global/" },
+      fileStatus: (key: string) => (key === "Archived/Global/file 1" ? { text: "Archived", blocked: "Retrieve it first." } : null),
+    };
+    render(host, <FileTable {...listProps([false, false], () => {}, onOpen)} />);
+    expect([...container.querySelectorAll(".file-status")].map((s) => s.textContent)).toEqual(["Archived"]);
+    const name = container.querySelectorAll<HTMLButtonElement>(".file-table__button")[1];
+    expect(name.disabled).toBe(true);
+    expect(name.getAttribute("aria-label")).toBe("file 1: Retrieve it first.");
+    act(() => name.click());
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it("draws each row with its type icon and opens a file from its name, as before", () => {
     const onOpen = vi.fn();
     render(hostAt("Global/"), <FileTable {...listProps([false, false], () => {}, onOpen)} />);

@@ -38,6 +38,15 @@ export interface HostState {
    * this `pick` (File upload, Folder upload), so the view opens that picker.
    */
   takePick(kind: "files" | "folder"): boolean;
+  /** A file's status from the features (the Archived folder's retrieval), or null. Absent: none. */
+  fileStatus?(key: string): FileStatus | null;
+}
+
+/** What the file list shows next to a file's name, and why it can't be opened or downloaded, if it can't. */
+export interface FileStatus {
+  text: string;
+  /** The reason opening, previewing and downloading are blocked; absent when they work. */
+  blocked?: string;
 }
 
 /** What a folder note is decided from: where the person is, without the host's functions. */
@@ -78,6 +87,8 @@ export interface DriveFeature {
   newMenu?: NewMenuItem[];
   /** A note above the file list, or null. */
   note?(host: NoteHost): string | null;
+  /** A file's status in the list (by full key), or null for none. */
+  fileStatus?(key: string): FileStatus | null;
 }
 
 /** Everything the features add, merged. Pure, so it's tested without React. */
@@ -93,6 +104,8 @@ export interface ComposedFeatures {
   newMenu: NewMenuItem[];
   views(parts: BrowserParts): Record<string, ComponentType>;
   notes(host: NoteHost): string[];
+  /** The first status a feature gives the file, or null. */
+  fileStatus(key: string): FileStatus | null;
 }
 
 /** Merges features, refusing two that claim the same action, view, slot or New menu item. */
@@ -114,6 +127,7 @@ export function composeFeatures(features: readonly DriveFeature[]): ComposedFeat
     newMenu: [],
     views: () => ({}),
     notes: () => [],
+    fileStatus: () => null,
   };
   let filePreviewOwner: string | undefined;
   for (const f of features) {
@@ -165,6 +179,13 @@ export function composeFeatures(features: readonly DriveFeature[]): ComposedFeat
     return views;
   };
 
+  composed.fileStatus = (key) => {
+    for (const f of features) {
+      const status = f.fileStatus?.(key);
+      if (status) return status;
+    }
+    return null;
+  };
   composed.notes = (host) => features.flatMap((f) => f.note?.(host) ?? []).filter((n): n is string => !!n);
   return composed;
 }

@@ -146,6 +146,7 @@ export function DriveView({
       pick.current = undefined;
       return true;
     },
+    fileStatus: composed.fileStatus,
   };
 
   // New's items write, so it's enabled only where the open location allows
