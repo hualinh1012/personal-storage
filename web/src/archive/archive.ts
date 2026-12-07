@@ -6,13 +6,19 @@
  *   then deletes the original only if the copy worked. Folders archive every
  *   file under them. There is no name stamp: archivers can list their part of
  *   Archived/, so a clash is checked first and refused, never overwritten.
+ * - Retrieve (issue #131) asks S3 for a readable copy for 7 days, Bulk tier.
+ *   Files already being retrieved, or already available, are skipped with a
+ *   note: a second request would change nothing (or only extend the copy).
  */
 import { ARCHIVED_PREFIX } from "../locationPolicy";
-import { reason, type DriveStorage } from "../storage/driveStorage";
+import { reason, type DriveStorage, type RetrieveOptions } from "../storage/driveStorage";
 import { eachFile, type Outcome } from "../trash/trash";
 
 /** The storage operations the Archived folder needs (the drive-storage seam, src/storage). */
-export type ArchiveOps = Pick<DriveStorage, "exists" | "copy" | "remove" | "listKeys">;
+export type ArchiveOps = Pick<DriveStorage, "exists" | "copy" | "remove" | "listKeys" | "archiveStatus" | "retrieve">;
+
+/** Bulk: up to about 48 hours, the cheapest tier (ADR 0022); the copy stays readable for 7 days. */
+export const RETRIEVAL: RetrieveOptions = { days: 7, tier: "Bulk" };
 
 const COMPLETE: Outcome = { status: "COMPLETE" };
 const failed = (message: string): Outcome => ({ status: "FAILED", message });
@@ -27,8 +33,42 @@ export function unarchivedKey(key: string): string | null {
   return original ? original : null;
 }
 
+const untilText = (until: Date) => until.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** Retrieve: asks S3 for a readable copy of an archived file, or of every file in a folder. */
+export function retrieve(key: string, ops: Pick<ArchiveOps, "listKeys" | "archiveStatus" | "retrieve">): Promise<Outcome> {
+  return eachFile(
+    key,
+    ops,
+    async (file) => {
+      let status;
+      try {
+        status = await ops.archiveStatus(file);
+      } catch (error) {
+        return failed(`Couldn't check it (${reason(error)}). Nothing was asked for.`);
+      }
+      if (status.storageClass !== "DEEP_ARCHIVE" && status.storageClass !== "GLACIER") {
+        return failed("It isn't in deep storage, so there's nothing to retrieve.");
+      }
+      if (status.retrieval?.state === "in-progress") return { status: "COMPLETE", message: "Already being retrieved." };
+      if (status.retrieval?.state === "ready") {
+        return { status: "COMPLETE", message: `Already retrieved, available until ${untilText(status.retrieval.until)}.` };
+      }
+      try {
+        await ops.retrieve(file, RETRIEVAL);
+      } catch (error) {
+        return failed(`Couldn't ask for it (${reason(error)}).`);
+      }
+      return COMPLETE;
+    },
+    // Folders have nothing to retrieve.
+    async () => {},
+    "retrieved",
+  );
+}
+
 /** Archive: moves a file, or every file in a folder, into the Archived folder in Deep Archive. */
-export function archive(key: string, ops: ArchiveOps): Promise<Outcome> {
+export function archive(key: string, ops: Pick<ArchiveOps, "exists" | "copy" | "remove" | "listKeys">): Promise<Outcome> {
   return eachFile(
     key,
     ops,

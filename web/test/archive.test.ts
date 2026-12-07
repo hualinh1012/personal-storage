@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { archive, archivedKey, unarchivedKey, type ArchiveOps } from "../src/archive/archive";
-import { ARCHIVE_COPY } from "../src/archive/ArchiveViews";
+import { archive, archivedKey, retrieve, unarchivedKey, type ArchiveOps } from "../src/archive/archive";
+import { ARCHIVE_COPY, RETRIEVE_COPY } from "../src/archive/ArchiveViews";
+import { noteLines } from "../src/trash/TrashViews";
 import { memoryDriveStorage, type MemoryDriveStorage } from "../src/storage/memoryStorage";
 
 /** The in-memory drive, recording calls and failing the operations `fail` picks. */
@@ -19,6 +20,8 @@ function fakeOps(memory: MemoryDriveStorage, fail: Partial<Record<keyof ArchiveO
     copy: guarded("copy", memory.copy),
     remove: guarded("remove", memory.remove),
     listKeys: guarded("listKeys", memory.listKeys),
+    archiveStatus: guarded("archiveStatus", memory.archiveStatus),
+    retrieve: guarded("retrieve", memory.retrieve),
   } satisfies ArchiveOps;
   return { ops, calls };
 }
@@ -106,5 +109,71 @@ describe("Archive's wording", () => {
       "Archive 2 items? Archived files take up to 48 hours to retrieve, and are billed for at least 180 days.",
     );
     expect(ARCHIVE_COPY.done({ COMPLETE: 1, FAILED: 1 })).toBe("1 item archived, 1 not archived.");
+  });
+});
+
+describe("retrieve (#131)", () => {
+  const HOUR = 60 * 60 * 1000;
+  let now = new Date("2026-12-07T00:00:00Z");
+  const archived = () =>
+    memoryDriveStorage(
+      [
+        { key: "Archived/Global/trip/a.jpg", body: "a", storageClass: "DEEP_ARCHIVE" },
+        { key: "Archived/Global/trip/b.jpg", body: "b", storageClass: "DEEP_ARCHIVE" },
+        { key: "Archived/Global/plain.txt", body: "p" },
+      ],
+      { now: () => now },
+    );
+
+  it("asks S3 for a Bulk retrieval kept for 7 days", async () => {
+    const memory = archived();
+    const { ops, calls } = fakeOps(memory);
+    expect(await retrieve("Archived/Global/trip/a.jpg", ops)).toEqual({ status: "COMPLETE" });
+    expect(calls).toContain('retrieve ["Archived/Global/trip/a.jpg",{"days":7,"tier":"Bulk"}]');
+    expect((await memory.archiveStatus("Archived/Global/trip/a.jpg")).retrieval).toEqual({ state: "in-progress" });
+  });
+
+  it("skips files already being retrieved or already available, with a note, not an error", async () => {
+    const memory = archived();
+    const { ops, calls } = fakeOps(memory);
+    await memory.retrieve("Archived/Global/trip/a.jpg", { days: 7, tier: "Bulk" });
+    expect(await retrieve("Archived/Global/trip/a.jpg", ops)).toEqual({ status: "COMPLETE", message: "Already being retrieved." });
+    now = new Date(now.getTime() + 49 * HOUR);
+    const ready = await retrieve("Archived/Global/trip/a.jpg", ops);
+    expect(ready.status).toBe("COMPLETE");
+    expect(ready.message).toMatch(/^Already retrieved, available until /);
+    expect(calls.filter((c) => c.startsWith("retrieve"))).toEqual([]);
+  });
+
+  it("retrieves every file under a folder and keeps the skipped ones' notes", async () => {
+    const memory = archived();
+    const { ops } = fakeOps(memory);
+    await memory.retrieve("Archived/Global/trip/a.jpg", { days: 7, tier: "Bulk" });
+    expect(await retrieve("Archived/Global/trip/", ops)).toEqual({ status: "COMPLETE", message: "a.jpg: Already being retrieved." });
+    expect((await memory.archiveStatus("Archived/Global/trip/b.jpg")).retrieval).toEqual({ state: "in-progress" });
+  });
+
+  it("fails for a file that isn't in deep storage, and when S3 refuses", async () => {
+    const memory = archived();
+    expect(await retrieve("Archived/Global/plain.txt", fakeOps(memory).ops)).toEqual({
+      status: "FAILED",
+      message: "It isn't in deep storage, so there's nothing to retrieve.",
+    });
+    const { ops } = fakeOps(memory, { retrieve: () => true });
+    expect(await retrieve("Archived/Global/trip/b.jpg", ops)).toEqual({ status: "FAILED", message: "Couldn't ask for it (retrieve denied)." });
+    const missing = await retrieve("Archived/Global/gone.jpg", fakeOps(memory).ops);
+    expect(missing.status).toBe("FAILED");
+  });
+
+  it("confirms first, since retrieval costs money, and lists the skipped files after", () => {
+    expect(RETRIEVE_COPY.confirmMessage(3)).toBe(
+      "Retrieve 3 items? They'll be ready to download in up to 48 hours and stay available for 7 days.",
+    );
+    const tasks = [
+      { data: { key: "Archived/Global/a.jpg" }, status: "COMPLETE", message: "Already being retrieved." },
+      { data: { key: "Archived/Global/b.jpg" }, status: "COMPLETE" },
+      { data: { key: "Archived/Global/c.jpg" }, status: "FAILED", message: "denied" },
+    ];
+    expect(noteLines(tasks)).toEqual(["a.jpg: Already being retrieved."]);
   });
 });

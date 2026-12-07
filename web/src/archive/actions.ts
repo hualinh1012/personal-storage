@@ -2,10 +2,11 @@
  * Storage Browser actions for the Archived folder (ADR 0022). Which ones show
  * where comes from the Location policy (web/src/locationPolicy.ts):
  * - where the person can `archive` (Global/ for writers, their own folder): Archive.
+ * - where they can `manageArchived` (their parts of Archived/): Retrieve.
  */
 import { shownWhere } from "../locationPolicy";
 import type { Outcome } from "../trash/trash";
-import { archive, type ArchiveOps } from "./archive";
+import { archive, retrieve, type ArchiveOps } from "./archive";
 
 export interface ArchiveDeps {
   /** The drive storage as the signed-in person (S3 in the app, the in-memory drive in the playground). */
@@ -13,6 +14,7 @@ export interface ArchiveDeps {
 }
 
 export const ARCHIVE_ACTION = "archive";
+export const RETRIEVE_ACTION = "retrieve";
 
 type HandlerInput = { data: { key: string } };
 
@@ -37,6 +39,16 @@ export function makeArchiveActions(deps: ArchiveDeps) {
         ...shownWhere("archive"),
       },
       handler: ({ data }: HandlerInput) => run(archive(data.key, deps.storage)),
+    },
+    [RETRIEVE_ACTION]: {
+      viewName: "RetrieveView" as const,
+      actionListItem: {
+        icon: "retrieve" as const,
+        label: "Retrieve",
+        disable: noSelection,
+        ...shownWhere("manageArchived"),
+      },
+      handler: ({ data }: HandlerInput) => run(retrieve(data.key, deps.storage)),
     },
   };
 }

@@ -43,9 +43,12 @@ export async function eachFile(
   }
   const files = keys.filter((k) => !isFolder(k));
   const problems: string[] = [];
+  // Files a rule left alone on purpose (COMPLETE with a message, e.g. already being retrieved).
+  const notes: string[] = [];
   for (const file of files) {
     const outcome = await onFile(file);
     if (outcome.status === "FAILED") problems.push(`${fileName(file)}: ${outcome.message}`);
+    else if (outcome.message) notes.push(`${fileName(file)}: ${outcome.message}`);
   }
   // Folder placeholders only exist to show empty folders; they go once the files have.
   if (problems.length === 0) {
@@ -56,7 +59,7 @@ export async function eachFile(
         // A leftover empty folder is harmless.
       }
     }
-    return COMPLETE;
+    return notes.length ? { status: "COMPLETE", message: notes.slice(0, 3).join(" ") } : COMPLETE;
   }
   return failed(`${problems.length} of ${files.length} files weren't ${verb}. ${problems.slice(0, 3).join(" ")}`);
 }

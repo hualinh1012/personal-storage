@@ -30,6 +30,16 @@ export function failureLines(tasks: Task[]): string[] {
   return hostFailureLines(tasks, (data) => (data as { key?: string }).key, "Failed.");
 }
 
+/** Items done with a note (left alone on purpose, e.g. already being retrieved), as "name: note" lines. */
+export function noteLines(tasks: Task[]): string[] {
+  return tasks
+    .filter((t) => t.status === "COMPLETE" && t.message)
+    .map((t) => {
+      const key = ((t.data as { key?: string }).key ?? "").replace(/\/$/, "");
+      return `${key.slice(key.lastIndexOf("/") + 1)}: ${t.message}`;
+    });
+}
+
 export const RESTORE_COPY: BatchCopy = {
   action: RESTORE_ACTION,
   title: "Restore",
@@ -93,7 +103,7 @@ export function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, 
               <div className="move-summary">
                 <p>{copy.done(state.statusCounts)}</p>
                 <ul>
-                  {failureLines(state.tasks).map((line) => (
+                  {[...failureLines(state.tasks), ...noteLines(state.tasks)].map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
