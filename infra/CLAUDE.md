@@ -38,9 +38,8 @@ stacks, pipelines) and the feature docs' AWS sections.
 - **IAM is the security boundary** (`identity.tf`). A new permission is a statement there; the
   SPA only hides what IAM refuses. Change `web/test/locationPolicy.test.ts` with it.
 - **Every role the app stack creates sets `permissions_boundary = local.permissions_boundary`.**
-  The boundary (`foundation/boundary.tf`) allows only S3 on `Global/`, `Personal/` and `Deleted/`;
-  a permission outside that needs the boundary widened first, in the
-  foundation.
+  The boundary (`foundation/boundary.tf`) allows only S3 on `Global/`, `Personal/`, `Deleted/` and
+  `Archived/`; a permission outside that needs the boundary widened first, in the foundation.
 - **A new AWS resource type adds its actions to the matching `ci/iam/*-policy.json`**, or the
   pipeline fails with AccessDenied. The app's two managed files each stay under 6,144
   non-whitespace characters; the owner re-attaches them (`ci/iam/attach-app-policies.sh`) before

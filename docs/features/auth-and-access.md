@@ -284,7 +284,7 @@ up to an hour. That also signs them out of every other product on the pool.
 | Sign-out, email from the ID token | `web/src/session.ts` | `web/test/session.test.ts` |
 | Access-denied redirect | `web/src/authErrors.ts` | `web/test/authErrors.test.ts` |
 | Access claims in the SPA | `web/src/access.ts` | `web/test/access.test.ts` |
-| Locations and capabilities per access level (the Location policy) | `web/src/locationPolicy.ts` (`locationPolicy`, `capabilitiesOf`, `hideUnless`, `canWriteAt`, `driveLocation`, `listDriveLocations`) | `web/test/locationPolicy.test.ts` |
+| Locations and capabilities per access level (the Location policy) | `web/src/locationPolicy.ts` (`locationPolicy`, `shownWhere`, `hiddenHere`, `canWriteAt`, `driveLocation`, `listDriveLocations`, `archivedFolders`) | `web/test/locationPolicy.test.ts` |
 | Pipeline | `ci/apply-app.sh`, `ci/iam/app-pipeline-policy.json`, `ci/iam/app-pipeline-identity-policy.json` | |
 
 `currentUser()` reads the email from the ID token rather than calling `fetchUserAttributes()`:

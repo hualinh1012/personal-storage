@@ -2,22 +2,25 @@ import { useCallback, useContext, useLayoutEffect, useRef, useState, type CSSPro
 import { DriveHostContext } from "../driveHost/hostContext";
 import { Icon } from "../theme/Icon";
 import { useDismiss } from "../theme/useDismiss";
-import { useActionsStore, visibleActions, type ActionItem, type ActionsState } from "./actionsStore";
+import { useActionsStore, visibleActions, withPolicy, type ActionItem, type ActionsState } from "./actionsStore";
 import { driveIcon } from "./icons";
 
 /**
  * Storage Browser's `ActionsList` slot (its ⋮ menu), drawn as a Material 3
- * menu. On the folder list it also publishes what it offers to the actions
+ * menu, hiding our actions where the open folder's Location policy lacks what
+ * they need. On the folder list it also publishes what it offers to the actions
  * store, so the selection toolbar and the rows' ⋮ menus offer the same.
  */
 export function ActionsMenu(props: ActionsState) {
   const store = useActionsStore();
   const host = useContext(DriveHostContext);
   const onList = !!host?.location && !host.actionType;
+  // Our actions show only where the open folder's policy allows them.
+  const state = withPolicy({ items: props.items, onActionSelect: props.onActionSelect, isDisabled: props.isDisabled }, store.needs, host?.policy);
   useLayoutEffect(() => {
-    if (onList) store.set({ items: props.items, onActionSelect: props.onActionSelect, isDisabled: props.isDisabled });
+    if (onList) store.set(state);
   });
-  return <ActionsButton state={props} label="More actions" />;
+  return <ActionsButton state={state} label="More actions" />;
 }
 
 /** A menu item of the host's own, not one of Storage Browser's actions (a row's View info). */

@@ -10,6 +10,7 @@ Routing, not content. Find the row for your code path or task, then read only th
 | Web app rules: `web/` | Any change under `web/` | [../web/CLAUDE.md](../web/CLAUDE.md) | Area rules for the web app |
 | Upload, download, Copy, Move, Edit, pager: `web/src/move/`, `web/src/edit/`, `web/src/pagination/` | Changing file operations or listing | [features/global-drive.md](features/global-drive.md) | Shared drive operations and paging |
 | Delete, Restore, Deleted folder: `web/src/trash/`, `infra/foundation/files.tf` | Changing delete, restore or trash | [features/deleted-folder.md](features/deleted-folder.md) | Deleted folder behaviour and auto-empty |
+| Archive, Retrieve, Unarchive, Archived folder: `web/src/archive/`, `infra/foundation/files.tf` | Changing archiving or the Archived folder | [features/archived-folder.md](features/archived-folder.md) | Archived folder in Deep Archive, retrieval, costs |
 | File preview: `web/src/preview/` | Changing preview of a file | [features/file-preview.md](features/file-preview.md) | Preview behaviour per file type |
 | Import from Google Drive: `web/src/googleImport/` | Changing the Google Drive import | [features/google-import.md](features/google-import.md) | Import flow and its Google consent needs |
 | Buckets, versioning, lifecycle, storage classes: `infra/foundation/` | Changing storage or retention | [features/storage-and-retention.md](features/storage-and-retention.md) | Buckets, versions, lifecycle and cost |

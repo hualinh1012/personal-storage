@@ -4,6 +4,8 @@
  * both build the drive from this list; DriveView (src/driveHost) wires them.
  */
 import type { Access } from "./access";
+import { archiveFeature } from "./archive/feature";
+import { archivedFolderFeature, withArchivedTopLevel } from "./archive/folderFeature";
 import type { DriveFeature } from "./driveHost/feature";
 import { uploadFeature } from "./driveHost/uploadFeature";
 import { editFeature } from "./edit/feature";
@@ -30,11 +32,14 @@ export interface DriveFeatureInputs {
 export function driveFeatures({ email, access, storage, googleImport, deletedRetentionDays }: DriveFeatureInputs): DriveFeature[] {
   return [
     previewFeature,
-    pagerFeature(storage),
+    // Before the pager, so the pager's count sees the Archived folder's top level too.
+    archivedFolderFeature(email, access),
+    pagerFeature(withArchivedTopLevel(storage, email, access)),
     uploadFeature,
     moveFeature(storage),
     googleImportFeature(googleImport),
     editFeature(storage),
+    archiveFeature({ storage, canWriteTo: canWriteAt(access, email) }),
     trashFeature({ storage, canWriteTo: canWriteAt(access, email) }, deletedRetentionDays),
   ];
 }

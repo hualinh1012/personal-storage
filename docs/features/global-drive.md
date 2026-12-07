@@ -88,7 +88,7 @@ item that uses it is a follow-up (target 1.0.0, G4).
 | `Global/` location has permissions `["get", "list"]` without write, `["delete", "get", "list", "write"]` with it | `driveLocation()` in `web/src/locationPolicy.ts` | `WriteDriveObjects` |
 | Storage Browser hides Upload, Create folder, Copy and Delete for a location without `write`/`delete` | Storage Browser's own action configs | same |
 | Move, Edit and Delete hide without `write` (Move and Delete also need `delete`) | `hide` in `moveAction.ts`, `editAction.ts`, `trash/actions.ts` | same |
-| Listing and restoring versions only where `restoreVersions` is true (exactly where `write` is) | `locationPolicy().restoreVersions`, `hideUnless("restoreVersions")` | `ListDriveVersions`, `WriteDriveObjects` (`GetObjectVersion`) |
+| Listing and restoring versions only where `restoreVersions` is true (exactly where `write` is) | `locationPolicy().restoreVersions`, `shownWhere("restoreVersions")` | `ListDriveVersions`, `WriteDriveObjects` (`GetObjectVersion`) |
 | **+ New** enabled only where the open location has `write`, left out for people who can't write anywhere | `locationPolicy().write`, `canWriteSomewhere()`, `showNew` in `web/src/driveHost/DriveView.tsx` | same |
 | Sidebar lists only readable locations | `driveLocations()` in `web/src/locationPolicy.ts` | the list statements above |
 | Home lists only `Global/` (plus own folder/`Deleted/`) | `listDriveLocations()` | `ListDriveFolder` only matches `Global/`; listing the bucket root is denied |

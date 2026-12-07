@@ -226,7 +226,7 @@ Running the app locally against the deployed backend is [setup step 11](guides/s
 
 Tests: `npm test --prefix web`. The sign-in triggers' tests are in `aws-shared-infra` (`npm --prefix functions/cognito-triggers test`).
 
-**Preview playground (no AWS needed):** with `npm run dev --prefix web` running, open `http://localhost:5173/playground.html`. It renders this app's own preview viewers (Markdown, PDF) and the too-big message with sample files. It's dev-only and not in the production build. `playground.html?view=drive` shows the real drive screen with sample folders and files, for checking layout; previews there show an error because there is no real S3. Add `&access=read`, `&access=read%2Bpersonal`, `&access=write` or `&access=write%2Bpersonal%2Btrash` to preview another access level (default: everything, including the Deleted folder). Move, Delete, Restore, Delete permanently, Empty Deleted, Edit (`linh/shopping list.txt`) and Import from Google Drive (fake Google) all work there on one in-memory drive, so each sees the others' changes; a reload resets it.
+**Preview playground (no AWS needed):** with `npm run dev --prefix web` running, open `http://localhost:5173/playground.html`. It renders this app's own preview viewers (Markdown, PDF) and the too-big message with sample files. It's dev-only and not in the production build. `playground.html?view=drive` shows the real drive screen with sample folders and files, for checking layout; previews there show an error because there is no real S3. Add `&access=read`, `&access=read%2Bpersonal`, `&access=write` or `&access=write%2Bpersonal%2Btrash` to preview another access level (default: everything, including the Deleted folder). Move, Delete, Restore, Delete permanently, Empty Deleted, Archive, Retrieve, Unarchive (the Archived folder has sample files in each state; a retrieval finishes after a few seconds), Edit (`linh/shopping list.txt`) and Import from Google Drive (fake Google) all work there on one in-memory drive, so each sees the others' changes; a reload resets it.
 
 ## End-to-end test checklist
 
@@ -257,8 +257,17 @@ Run after a deploy, ideally in a private window.
   - The same lifecycle listing has `intelligent-tiering-global` and `intelligent-tiering-personal` (transition to `INTELLIGENT_TIERING` at 0 days, prefixes `Global/` and `Personal/`), and nothing transitions `Deleted/`.
   - `aws s3api list-bucket-intelligent-tiering-configurations --bucket family-drive-files-160767496912` lists none: no archive tiers.
   - A day or two after the foundation apply, `aws s3api head-object --bucket family-drive-files-160767496912 --key "Global/<a file over 128 KB>"` shows `"StorageClass": "INTELLIGENT_TIERING"`. Download, preview, Move and Copy that file; all work as before.
+- [ ] **Archived folder** (ADR 0022; apply the foundation before the app stack), signed in as someone with `write` + personal:
+  - Home lists `Archived/`; opening it shows `Global/` and `Personal/<your email>/` only, with the note about retrieval time above the list.
+  - Archive a small file and a folder in `Global/` (confirm first): they disappear and appear under `Archived/Global/…` at the same path, with the status **Archived**. `aws s3api head-object --bucket family-drive-files-160767496912 --key "Archived/Global/<file>"` shows `"StorageClass": "DEEP_ARCHIVE"`.
+  - Archive a file whose name is already in `Archived/` at that path: it's refused with "already archived" and nothing moves.
+  - The archived file can't be opened or downloaded, and Unarchive is refused with "Retrieve it first".
+  - Retrieve it (confirm first): the status becomes **Retrieving…**; `head-object` shows `"Restore": "ongoing-request=\"true\""`. Up to 48 hours later it shows **Available until …**, and it opens and downloads.
+  - Unarchive it: it's back in `Global/` and gone from `Archived/`; `aws s3api list-object-versions --bucket family-drive-files-160767496912 --prefix "Archived/Global/<file>"` lists no version of it.
+  - The lifecycle listing has `deep-archive-archived-folder` (transition to `DEEP_ARCHIVE` at 0 days, prefix `Archived/`).
+  - Signed in as someone with `read` only: `Archived/Global/` lists, with Download as the only action; a direct `list` of `Archived/` itself fails with AccessDenied, for everyone.
 - [ ] Signed in as someone with write access but no `trash`: Delete still works, Home doesn't list `Deleted/`, and a direct list of `Deleted/` (e.g. `list` from `aws-amplify/storage` in the console) fails with AccessDenied.
-- [ ] **Home** lists `Global/` and `Personal/<your email>/` (and `Deleted/` with `trash`), nothing else. In your personal folder, upload, preview, download, move a file into a subfolder and delete it.
+- [ ] **Home** lists `Global/`, `Personal/<your email>/` and `Archived/` (and `Deleted/` with `trash`), nothing else. In your personal folder, upload, preview, download, move a file into a subfolder and delete it.
 - [ ] Signed in as A, a direct request for B's folder is denied: in the browser console on the drive, a list of `Personal/<B's email>/` (e.g. with the `list` API from `aws-amplify/storage`) fails with AccessDenied. Or check the role with the IAM policy simulator, setting the `aws:PrincipalTag/email` context key.
 - [ ] Import from Google Drive while your personal folder is open: the files land there.
 - [ ] **Access levels**, with `access` set to A = `write` + personal, B = `read`, C = `read` + personal:

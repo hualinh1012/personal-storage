@@ -44,6 +44,14 @@ describe("composeFeatures", () => {
     expect(calls).toEqual(["b", "a"]);
   });
 
+  it("collects what each action needs at the open folder (shownWhere)", () => {
+    const composed = composeFeatures([
+      { name: "a", defaultActions: { delete: { actionListItem: { label: "Delete", needs: "move", hide: false } } } },
+      { name: "b", customActions: { archive: { actionListItem: { needs: "archive" } }, plain: { actionListItem: {} } } },
+    ]);
+    expect(composed.needs).toEqual({ delete: "move", archive: "archive" });
+  });
+
   it("refuses two features that claim the same action, slot, New menu item or view", () => {
     const upload = (pick?: "files" | "folder") => ({ label: "Up", icon: "upload", actionType: "upload", pick });
     expect(() => composeFeatures([{ name: "a", newMenu: [upload("files")] }, { name: "b", newMenu: [upload("files")] }])).toThrow(
@@ -193,7 +201,7 @@ describe("DriveView", () => {
     const { create, record } = fakeBrowser();
     act(() => root.render(<DriveView email="a@x.com" access={access} bucket="b" setup={{ config: {} as never, listLocationItems: list }} features={[]} createBrowser={create} />));
     const labels = [...container.querySelectorAll(".sidebar__item")].map((b) => b.textContent);
-    expect(labels).toEqual(["folder_sharedShared drive", "personMy files", "deleteDeleted"]);
+    expect(labels).toEqual(["folder_sharedShared drive", "personMy files", "inventory_2Archived", "deleteDeleted"]);
     expect(sidebarItem("Shared drive")!.getAttribute("aria-current")).toBe("page");
 
     const before = record.renders.at(-1)!;
@@ -203,9 +211,9 @@ describe("DriveView", () => {
     expect(opened.defaultValue.location).toMatchObject({ id: "Personal", prefix: "Personal/a@x.com/" });
     expect(sidebarItem("My files")!.getAttribute("aria-current")).toBe("page");
 
-    // Read-only people see only the shared drive.
+    // Read-only people see the shared drive and its archived part.
     act(() => root.render(<DriveView email="a@x.com" access={{ globalWrite: false, personal: false, trash: false }} bucket="b" setup={{ config: {} as never, listLocationItems: list }} features={[]} createBrowser={create} />));
-    expect(container.querySelectorAll(".sidebar__item")).toHaveLength(1);
+    expect(container.querySelectorAll(".sidebar__item")).toHaveLength(2);
   });
 
   it("disables New in a read-only location and leaves it out for people who can't write anywhere", () => {

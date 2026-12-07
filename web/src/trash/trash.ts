@@ -18,17 +18,17 @@ export type { ObjectVersion } from "../storage/driveStorage";
 /** The storage operations the Deleted folder needs (the drive-storage seam, src/storage). */
 export type TrashOps = Pick<DriveStorage, "exists" | "copy" | "remove" | "listKeys" | "listVersions" | "removeVersion">;
 
-export type Outcome = { status: "COMPLETE" } | { status: "FAILED"; message: string };
+export type Outcome = { status: "COMPLETE"; message?: string } | { status: "FAILED"; message: string };
 
 const COMPLETE: Outcome = { status: "COMPLETE" };
 const failed = (message: string): Outcome => ({ status: "FAILED", message });
 const isFolder = (key: string) => key.endsWith("/");
 const fileName = (key: string) => key.slice(key.lastIndexOf("/") + 1);
 
-/** Runs a file rule over a single file, or over every file under a folder. */
-async function eachFile(
+/** Runs a file rule over a single file, or over every file under a folder (the Archived folder uses it too). */
+export async function eachFile(
   key: string,
-  ops: TrashOps,
+  ops: Pick<TrashOps, "listKeys">,
   onFile: (fileKey: string) => Promise<Outcome>,
   onPlaceholder: (placeholderKey: string) => Promise<void>,
   verb: string,
@@ -43,9 +43,12 @@ async function eachFile(
   }
   const files = keys.filter((k) => !isFolder(k));
   const problems: string[] = [];
+  // Files a rule left alone on purpose (COMPLETE with a message, e.g. already being retrieved).
+  const notes: string[] = [];
   for (const file of files) {
     const outcome = await onFile(file);
     if (outcome.status === "FAILED") problems.push(`${fileName(file)}: ${outcome.message}`);
+    else if (outcome.message) notes.push(`${fileName(file)}: ${outcome.message}`);
   }
   // Folder placeholders only exist to show empty folders; they go once the files have.
   if (problems.length === 0) {
@@ -56,7 +59,7 @@ async function eachFile(
         // A leftover empty folder is harmless.
       }
     }
-    return COMPLETE;
+    return notes.length ? { status: "COMPLETE", message: notes.slice(0, 3).join(" ") } : COMPLETE;
   }
   return failed(`${problems.length} of ${files.length} files weren't ${verb}. ${problems.slice(0, 3).join(" ")}`);
 }
@@ -91,8 +94,8 @@ export function moveToDeleted(key: string, ops: TrashOps, clock: Clock = systemC
   );
 }
 
-/** Every version of one key (exact) or of everything under a folder prefix. */
-async function purge(key: string, ops: TrashOps): Promise<void> {
+/** Every version of one key (exact) or of everything under a folder prefix (Unarchive uses it too). */
+export async function purge(key: string, ops: Pick<TrashOps, "listVersions" | "removeVersion">): Promise<void> {
   const versions = (await ops.listVersions(key)).filter((v) => (isFolder(key) ? v.key.startsWith(key) : v.key === key));
   for (const version of versions) await ops.removeVersion(version);
 }
@@ -143,7 +146,8 @@ export function restore(key: string, ops: TrashOps, canWriteTo: (key: string) =>
   );
 }
 
-function cantWriteMessage(original: string): string {
+/** Why the person can't put a file back at `original` (Restore, Unarchive). */
+export function cantWriteMessage(original: string): string {
   const personal = /^Personal\/([^/]+)\//.exec(original);
   if (personal) return `It was in ${personal[1]}'s personal folder, which only they can write to.`;
   return `You can't add files to the shared drive, so you can't restore it there.`;
