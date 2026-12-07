@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostState } from "../src/driveHost/feature";
 import { DriveHostContext } from "../src/driveHost/hostContext";
 import { ActionsMenu } from "../src/fileList/ActionsMenu";
-import { ActionsStoreContext, createActionsStore, selectionActions } from "../src/fileList/actionsStore";
+import { ActionsStoreContext, createActionsStore, selectionActions, withPolicy } from "../src/fileList/actionsStore";
 import { Breadcrumb } from "../src/fileList/Breadcrumb";
 import { FileTable, type FileTableProps } from "../src/fileList/FileTable";
 import { driveIcon } from "../src/fileList/icons";
@@ -39,6 +39,18 @@ describe("selectionActions", () => {
       ],
     };
     expect(selectionActions(state, new Set(["upload"])).map((i) => i.actionType)).toEqual(["copy"]);
+  });
+});
+
+describe("withPolicy", () => {
+  it("hides our actions where the open folder's policy lacks what they need, and leaves the rest", () => {
+    const state = { items: [{ actionType: "download" }, { actionType: "retrieve" }, { actionType: "move", isHidden: true }] };
+    const needs = { retrieve: "manageArchived" as const, move: "move" as const };
+    const hidden = (prefix: string) =>
+      withPolicy(state, needs, locationPolicy(access, email, prefix)).items.filter((i) => i.isHidden).map((i) => i.actionType);
+    expect(hidden("Archived/Global/")).toEqual(["move"]);
+    expect(hidden("Global/")).toEqual(["retrieve", "move"]);
+    expect(withPolicy(state, needs, undefined).items.filter((i) => i.isHidden)).toHaveLength(2);
   });
 });
 

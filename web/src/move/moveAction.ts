@@ -1,5 +1,5 @@
 import { defaultActionConfigs } from "@aws-amplify/ui-react-storage/browser";
-import { hideUnless } from "../locationPolicy";
+import { shownWhere } from "../locationPolicy";
 import type { DriveStorage } from "../storage/driveStorage";
 import { moveFile, type MoveItem } from "./moveFile";
 
@@ -18,7 +18,7 @@ export function makeMoveActionConfig(storage: DriveStorage) {
       icon: "folder" as const,
       label: "Move",
       disable: defaultActionConfigs.copy.actionListItem.disable,
-      hide: hideUnless("move"),
+      ...shownWhere("move"),
     },
     handler: ({ data }: HandlerInput) => ({
       result: moveFile(data, storage).then((r) =>

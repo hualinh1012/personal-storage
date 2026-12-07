@@ -58,7 +58,7 @@ The screen only hides what IAM would refuse; it never grants. Every decision com
 |---|---|
 | Sidebar locations, Home | `driveLocations()` / `listDriveLocations()` |
 | **+ New** enabled / shown | `policy.write` for the open location, `canWriteSomewhere()` |
-| Each action's `hide` | `hideUnless(...)` (Storage Browser's `hide` only gets permissions) |
+| Which of our actions the ⋮ menu shows | `shownWhere(...)` on each action; `withPolicy` (`src/fileList/actionsStore.ts`) hides it where the open folder's policy lacks the capability. Storage Browser's own `hide` only gets permission strings, which can't tell the Archived folder apart (#127) |
 
 Never re-derive access from permission strings or flags anywhere else.
 

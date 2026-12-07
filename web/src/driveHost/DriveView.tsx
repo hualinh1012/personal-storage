@@ -128,7 +128,8 @@ export function DriveView({
   const locations = useMemo(() => driveLocations(bucket, email, access), [bucket, email, access]);
 
   const location: LocationValue = current.location ?? driveLocation(bucket, access);
-  const policy = locationPolicy(access, email, location.prefix);
+  // The open folder's, not only the location's: inside Archived/ it depends on the folder.
+  const policy = locationPolicy(access, email, `${location.prefix}${location.path ?? ""}`);
   // Where the person is: what notes are decided from, and the base of HostState.
   const where: NoteHost = {
     email,
@@ -158,7 +159,7 @@ export function DriveView({
   // The element Storage Browser's search box is portalled into (TopBarSearch).
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   // What the ⋮ menu offers, for the selection toolbar and the rows' menus.
-  const actionsStore = useMemo(() => createActionsStore(composed.newMenu.map((i) => i.actionType)), [composed]);
+  const actionsStore = useMemo(() => createActionsStore(composed.newMenu.map((i) => i.actionType), composed.needs), [composed]);
   // How an opened file shows (viewer popup or info panel), shared by the list and the preview slot.
   const openFileStore = useMemo(() => createOpenFileStore(), []);
   const newMenu = (fab: boolean) =>

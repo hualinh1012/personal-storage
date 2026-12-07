@@ -1,4 +1,4 @@
-import { hideUnless } from "../locationPolicy";
+import { shownWhere } from "../locationPolicy";
 
 /**
  * Custom Storage Browser action: "Import from Google Drive" in the ⋮ menu.
@@ -14,7 +14,7 @@ export const googleImportActionConfig = {
     label: "Import from Google Drive",
     // Doesn't depend on a selection; hidden where uploads aren't allowed.
     disable: () => false,
-    hide: hideUnless("write"),
+    ...shownWhere("write"),
   },
   handler: () => ({ result: Promise.resolve({ status: "COMPLETE" as const }) }),
 };

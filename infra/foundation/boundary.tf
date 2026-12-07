@@ -2,7 +2,8 @@
 # The app pipeline may create or change a family-drive-* role only with this
 # boundary attached (ci/iam/app-pipeline-policy.json), so whatever policy it
 # writes, the role can never do more than this: S3 on the files bucket's
-# Global/, Personal/ and Deleted/ prefixes (the authenticated role). It lives
+# Global/, Personal/, Deleted/ and Archived/ prefixes (the authenticated role;
+# RestoreObject retrieves archived files, ADR 0022). It lives
 # here, in the retained foundation (applied by the gated foundation pipeline),
 # because the app pipeline must not be able to edit its own ceiling.
 #
@@ -26,8 +27,9 @@ data "aws_iam_policy_document" "boundary" {
       "s3:DeleteObjectVersion",
       "s3:AbortMultipartUpload",
       "s3:ListMultipartUploadParts",
+      "s3:RestoreObject",
     ]
-    resources = [for p in ["Global", "Personal", "Deleted"] : "${aws_s3_bucket.files.arn}/${p}/*"]
+    resources = [for p in ["Global", "Personal", "Deleted", "Archived"] : "${aws_s3_bucket.files.arn}/${p}/*"]
   }
 }
 

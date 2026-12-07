@@ -6,7 +6,7 @@
  */
 import type { ComponentType } from "react";
 import type { Access } from "../access";
-import type { LocationPolicy } from "../locationPolicy";
+import { actionNeeds, type Capability, type LocationPolicy } from "../locationPolicy";
 import type { BrowserParts } from "./storageBrowser";
 
 /** What Storage Browser passes to its listing handler and gets back (the parts features use). */
@@ -84,6 +84,8 @@ export interface DriveFeature {
 export interface ComposedFeatures {
   defaultActions: Record<string, unknown>;
   customActions: Record<string, unknown>;
+  /** The capability each action needs at the open folder (its `shownWhere`), by action type. */
+  needs: Record<string, Capability>;
   displayText: Record<string, Record<string, unknown>>;
   wrapList(handler: ListHandler): ListHandler;
   components: Record<string, ComponentType<never>>;
@@ -105,6 +107,7 @@ export function composeFeatures(features: readonly DriveFeature[]): ComposedFeat
   const composed: ComposedFeatures = {
     defaultActions: {},
     customActions: {},
+    needs: {},
     displayText: {},
     wrapList: (h) => h,
     components: {},
@@ -142,6 +145,11 @@ export function composeFeatures(features: readonly DriveFeature[]): ComposedFeat
 
   const wrappers = features.flatMap((f) => (f.wrapList ? [f.wrapList] : []));
   composed.wrapList = (handler) => wrappers.reduce((h, wrap) => wrap(h), handler);
+
+  for (const [type, config] of Object.entries({ ...composed.defaultActions, ...composed.customActions })) {
+    const needs = actionNeeds(config);
+    if (needs) composed.needs[type] = needs;
+  }
 
   composed.views = (parts) => {
     const views: Record<string, ComponentType> = {};

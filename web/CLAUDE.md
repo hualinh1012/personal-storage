@@ -28,8 +28,8 @@ are in the docs: the screen, drive host and drive storage in
 ## Access
 
 - **`src/locationPolicy.ts` answers "who can do what where".** Home, the sidebar, **+ New**,
-  every action's `hide` (`hideUnless(...)`) and Restore's `canWriteAt` read it. Never re-derive
-  access from permission strings or flags elsewhere.
+  every action's `shownWhere(...)` (the ⋮ menu checks it against the open folder's policy) and
+  Restore's `canWriteAt` read it. Never re-derive access from permission strings or flags elsewhere.
 - The UI only hides what IAM refuses. Its table test (`test/locationPolicy.test.ts`) is checked by
   hand against `infra/identity.tf`: change both together.
 - `personalPrefix()` lower-cases the email; IAM compares it with the raw claim.
