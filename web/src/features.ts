@@ -4,6 +4,7 @@
  * both build the drive from this list; DriveView (src/driveHost) wires them.
  */
 import type { Access } from "./access";
+import { archiveFeature } from "./archive/feature";
 import { archivedFolderFeature, withArchivedTopLevel } from "./archive/folderFeature";
 import type { DriveFeature } from "./driveHost/feature";
 import { uploadFeature } from "./driveHost/uploadFeature";
@@ -38,6 +39,7 @@ export function driveFeatures({ email, access, storage, googleImport, deletedRet
     moveFeature(storage),
     googleImportFeature(googleImport),
     editFeature(storage),
+    archiveFeature({ storage }),
     trashFeature({ storage, canWriteTo: canWriteAt(access, email) }, deletedRetentionDays),
   ];
 }

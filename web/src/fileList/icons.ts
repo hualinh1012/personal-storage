@@ -38,6 +38,10 @@ const ICONS: Record<string, DriveIcon> = {
   "copy-file": { name: "file_copy" },
   "delete-file": { name: "delete" },
   dismiss: { name: "close" },
+  // The Archived folder's actions (our own names, not Storage Browser's).
+  archive: { name: "archive" },
+  retrieve: { name: "restore_page" },
+  unarchive: { name: "unarchive" },
   download: { name: "download" },
   error: { name: "error" },
   exit: { name: "arrow_back" },

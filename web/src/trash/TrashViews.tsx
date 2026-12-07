@@ -13,7 +13,7 @@ import { DELETE_PERMANENTLY_ACTION, RESTORE_ACTION } from "./actions";
  * folders. Empty Deleted is its own screen: one run over the whole folder.
  */
 
-interface BatchCopy {
+export interface BatchCopy {
   action: string;
   title: string;
   hint: (count: number) => string;
@@ -50,7 +50,7 @@ export const DELETE_PERMANENTLY_COPY: BatchCopy = {
   done: (c) => `${plural(c.COMPLETE ?? 0, "item")} deleted permanently${c.FAILED ? `, ${c.FAILED} not deleted` : ""}.`,
 };
 
-function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, copy: BatchCopy) {
+export function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, copy: BatchCopy) {
   return function BatchView() {
     const selection = useView("Delete");
     // Delete's tasks already carry each selected file or folder.

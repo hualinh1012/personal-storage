@@ -18,17 +18,17 @@ export type { ObjectVersion } from "../storage/driveStorage";
 /** The storage operations the Deleted folder needs (the drive-storage seam, src/storage). */
 export type TrashOps = Pick<DriveStorage, "exists" | "copy" | "remove" | "listKeys" | "listVersions" | "removeVersion">;
 
-export type Outcome = { status: "COMPLETE" } | { status: "FAILED"; message: string };
+export type Outcome = { status: "COMPLETE"; message?: string } | { status: "FAILED"; message: string };
 
 const COMPLETE: Outcome = { status: "COMPLETE" };
 const failed = (message: string): Outcome => ({ status: "FAILED", message });
 const isFolder = (key: string) => key.endsWith("/");
 const fileName = (key: string) => key.slice(key.lastIndexOf("/") + 1);
 
-/** Runs a file rule over a single file, or over every file under a folder. */
-async function eachFile(
+/** Runs a file rule over a single file, or over every file under a folder (the Archived folder uses it too). */
+export async function eachFile(
   key: string,
-  ops: TrashOps,
+  ops: Pick<TrashOps, "listKeys">,
   onFile: (fileKey: string) => Promise<Outcome>,
   onPlaceholder: (placeholderKey: string) => Promise<void>,
   verb: string,

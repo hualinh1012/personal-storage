@@ -1,5 +1,6 @@
 # The family's files. Private, encrypted, versioned (30-day recovery window),
-# stored in Intelligent-Tiering without archive tiers (ADR 0013).
+# stored in Intelligent-Tiering without archive tiers (ADR 0013), except the
+# Archived folder, which is in S3 Glacier Deep Archive (ADR 0022).
 # CORS lives in the app stack because it depends on the CloudFront URL.
 
 resource "aws_s3_bucket" "files" {
@@ -124,6 +125,25 @@ resource "aws_s3_bucket_lifecycle_configuration" "files" {
         days          = 0
         storage_class = "INTELLIGENT_TIERING"
       }
+    }
+  }
+
+  # The Archived folder (ADR 0022, issue #129). Archive copies files here with
+  # storage class DEEP_ARCHIVE already; this is the backstop for anything that
+  # lands under Archived/ in another class. Unarchive copies back to Global/ or
+  # Personal/, where the Intelligent-Tiering rules above pick it up. Neither
+  # Intelligent-Tiering rule matches Archived/: their prefixes are Global/ and Personal/.
+  rule {
+    id     = "deep-archive-archived-folder"
+    status = "Enabled"
+
+    filter {
+      prefix = "Archived/"
+    }
+
+    transition {
+      days          = 0
+      storage_class = "DEEP_ARCHIVE"
     }
   }
 
