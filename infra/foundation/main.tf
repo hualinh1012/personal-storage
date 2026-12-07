@@ -68,19 +68,19 @@ variable "deleted_retention_days" {
 variable "custom_domain" {
   description = "Host name the app is served at, e.g. drive.example.com. Empty: no custom domain."
   type        = string
-  default     = ""
+  default     = "drive.linhwas.dev"
 }
 
 variable "certificate_arn" {
   description = "Issued ACM certificate in us-east-1 (CloudFront's region) covering custom_domain."
   type        = string
-  default     = ""
+  default     = "arn:aws:acm:us-east-1:160767496912:certificate/100f8584-8182-4d94-85df-8cc005a00f22"
 }
 
 variable "hosted_zone_id" {
   description = "Route 53 hosted zone in this account that holds custom_domain."
   type        = string
-  default     = ""
+  default     = "Z06007791G2OBPZLMZITW"
 }
 
 provider "aws" {
