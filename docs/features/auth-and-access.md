@@ -166,7 +166,7 @@ shared pool's account: the enhanced flow Amplify uses won't assume a role in ano
 sequenceDiagram
     actor U as Family member
     participant SPA as SPA (Amplify Auth)
-    participant C as Cognito managed login<br/>shared-infra-ACCOUNT.auth.ap-southeast-1.amazoncognito.com
+    participant C as Cognito managed login<br/>auth.linhwas.dev
     participant G as Google
     participant PSU as Lambda shared-infra-pre-sign-up
     participant PTG as Lambda shared-infra-pre-token-generation
@@ -354,10 +354,12 @@ empty, #57).
 ### Google Cloud
 
 The shared stack's Google OAuth client must list
-`https://shared-infra-160767496912.auth.ap-southeast-1.amazoncognito.com/oauth2/idpresponse` as an
-authorised redirect URI ([setup guide step 8](../guides/setup-from-scratch.md#step-8-finish-google-sign-in)).
-The domain is fixed per account (`shared-infra-<account>`), so this survives rebuilding the shared
-stack ([ADR 0005](../adr/0005-fixed-cognito-domain.md)). While the consent screen is in Testing, each
+`https://auth.linhwas.dev/oauth2/idpresponse` as an authorised redirect URI
+([setup guide step 8](../guides/setup-from-scratch.md#step-8-finish-google-sign-in)). Family Drive signs
+in at the shared pool's custom domain `auth.linhwas.dev` (`infra/shared_signin.tf` reads it from the user
+pool); its name doesn't change when the shared stack is rebuilt, so this URI survives it
+([ADR 0005](../adr/0005-fixed-cognito-domain.md)). The pool's prefix domain `shared-infra-<account>` still
+exists for products that haven't moved. While the consent screen is in Testing, each
 person must also be a Google **test user**. The Drive import uses Family Drive's own client
 (`/family-drive/google_client_id`).
 
@@ -368,7 +370,7 @@ person must also be a Google **test user**. The Drive import uses Family Drive's
 | Resource | Name | Where |
 |---|---|---|
 | Cognito user pool | `shared-infra` | `aws-shared-infra/cognito.tf` (root stack, disposable) |
-| Managed login domain | `shared-infra-<account>` | same |
+| Managed login domain | `auth.linhwas.dev` (custom; its certificate and DNS record too), plus the prefix `shared-infra-<account>` | `aws-shared-infra/custom_domain.tf`, `cognito.tf` |
 | Google IdP | `Google` | same |
 | App client (public, no secret) | `family-drive` | same (`var.apps`) |
 | Pre sign-up and pre token generation Lambdas | `shared-infra-pre-sign-up`, `shared-infra-pre-token-generation` (+ roles, log groups, permissions) | `aws-shared-infra/triggers.tf` |
