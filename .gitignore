@@ -11,3 +11,5 @@ infra/tfplan
 web/public/amplify-storage-download/
 ci/.github-triggers.env
 .idea/
+# Shared AWS infrastructure: its own repository, checked out here for convenience.
+aws-shared-infra/

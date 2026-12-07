@@ -7,11 +7,14 @@ is in `docs/`. Use **Before you change…** below to find what to read first.
 ## What this is
 
 Family Drive: a private, Google Drive–style file store on AWS for a family. People sign
-in with Google, and only emails on an allowlist get in. Everyone shares one drive. S3 is
+in with Google, and only emails on an allowlist get in. Sign-in is shared with other
+products and lives in the separate `aws-shared-infra` repository (checked out, git-ignored,
+at `aws-shared-infra/`; [ADR 0023](docs/adr/0023-sign-in-moves-to-aws-shared-infra.md)). Everyone shares one drive. S3 is
 the only source of truth: there is **no API layer and no database**, and none should be
 added to support a feature.
 
-Region `ap-southeast-1`; resource names are prefixed `family-drive`.
+Account `160767496912`, region `ap-southeast-1`; resource names are prefixed `family-drive`.
+Both stacks' providers refuse any other account (`allowed_account_ids`).
 
 ## Commands
 
@@ -19,12 +22,6 @@ Each package has its own `package.json`. Run commands inside the package directo
 pass `--prefix <dir>` to `npm`. Run `npm ci` in a package first; `node_modules` isn't committed.
 
 ```bash
-# Cognito trigger Lambdas (functions/allowlist)
-npm test                       # vitest
-npm run build                  # esbuild → dist/preSignUp.js, dist/preTokenGeneration.js
-npm run typecheck              # tsc -p .
-npm run lint                   # oxlint (.oxlintrc.json)
-
 # Web app (web)
 npm run dev                    # Vite on http://localhost:5173 (needs web/public/config.json)
                                # /playground.html: preview viewers with sample files, no AWS (dev only)
@@ -43,8 +40,8 @@ npm run build                  # tsc --noEmit + vite build
 npm run lint                   # oxlint (.oxlintrc.json), --deny-warnings: any warning fails it
 
 # Single test file / single test
-npm test -- test/allowlist.test.ts
-npm test -- -t "denies unverified or missing verification"
+npm test -- test/locationPolicy.test.ts
+npm test -- -t "rejects 25.0.0"
 ```
 
 Docs indexes (repo root, plain Node, no `npm ci`):
@@ -57,7 +54,6 @@ node --test scripts/check-docs-index.test.mjs      # its tests
 Terraform:
 
 ```bash
-npm --prefix functions/allowlist run build        # required before ANY plan/apply/destroy of infra/
 terraform fmt -check -recursive infra
 terraform -chdir=infra init -backend=false && terraform -chdir=infra validate   # offline check
 terraform -chdir=infra/foundation init -backend=false && terraform -chdir=infra/foundation validate
@@ -65,8 +61,7 @@ bash ci/tf-init.sh                                 # real init of infra/ against
 ```
 
 The linter is oxlint, not ESLint: TypeScript 7 has no compiler API for typescript-eslint
-([ADR 0016](docs/adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)). The Lambdas run
-on `nodejs22.x`; the web build, the tests and the deploy pipeline need Node ≥ 24.15
+([ADR 0016](docs/adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)). The web build, the tests and the deploy pipeline need Node ≥ 24.15
 (`ci/app-env.sh` enforces it).
 
 ## Architecture in brief
@@ -74,8 +69,10 @@ on `nodejs22.x`; the web build, the tests and the deploy pipeline need Node ≥ 
 Full design: [`docs/architecture/system-design.md`](docs/architecture/system-design.md).
 
 1. The browser loads the React SPA from CloudFront (private web bucket, Origin Access Control).
-2. The SPA signs in with Cognito managed login; Google is the only identity provider.
-3. An Identity Pool exchanges the Cognito token for temporary AWS credentials.
+2. The SPA signs in with the **shared** Cognito user pool's managed login (its own app client);
+   Google is the only identity provider.
+3. The shared Identity Pool exchanges the token for temporary AWS credentials as Family Drive's
+   role, `family-drive-authenticated` (it maps our app client to that role).
 4. The SPA talks **directly to S3** with them, through AWS's Storage Browser component and our
    own `DriveStorage` (`web/src/storage/`).
 
@@ -83,7 +80,7 @@ Full design: [`docs/architecture/system-design.md`](docs/architecture/system-des
 `Global/*` (everyone reads; writing needs the session tag `global_access` = `write`), the
 caller's own `Personal/${aws:PrincipalTag/email}/*` (needs `personal` = `yes`) and `Deleted/`
 (writers may only `PutObject` into their part; `trash` = `yes` lists, reads and purges). Tags come
-from ID-token claims the pre token generation trigger adds; a missing tag fails the condition,
+from ID-token claims the shared pre token generation trigger adds; a missing tag fails the condition,
 so the fallback is read-only. Folders are keyed by email
 ([ADR 0009](docs/adr/0009-personal-folders-keyed-by-email.md)). Every app role has the
 permissions boundary `family-drive-boundary` (#53).
@@ -92,13 +89,17 @@ The SPA only hides what IAM would refuse, and **one module answers "who can do w
 `web/src/locationPolicy.ts`. Never re-derive access elsewhere. Its table test is checked by hand
 against `infra/identity.tf`: change both together.
 
-**Allowlist** (`functions/allowlist/`): pure rules in `allowlist.ts` (case-insensitive, trims,
-requires `email_verified`, empty list denies everyone), used by two Cognito triggers. Pre
-token generation runs on every sign-in and refresh, so removing an email takes effect. Both deny
-by throwing `Error("ACCESS_DENIED")`, and `web/src/authErrors.ts` matches the same string to show
-the access-denied page: **keep the string identical in both places.** Access levels are the SSM
-JSON `String` `/family-drive/access`; adding a flag touches every layer
+**Allowlist and access levels** live in `aws-shared-infra`: its Cognito triggers
+(`functions/cognito-triggers/`, Family Drive's mapper `src/apps/familyDrive.ts`) read SSM
+`/shared-infra/apps/family-drive/allowed_emails` and `/access` (JSON `String`) on every sign-in and
+refresh, so removing an email takes effect. They deny by throwing `Error("ACCESS_DENIED")`, and
+`web/src/authErrors.ts` matches the same string to show the access-denied page: **keep the string
+identical in both repositories.** Nothing validates `access` before a deploy: a malformed value
+fails every Family Drive sign-in until it's fixed. Adding a flag touches both repositories
 ([checklist](docs/features/auth-and-access.md#id-token-claims-and-principal-tags)).
+**`infra/` never creates sign-in resources**: it finds the shared user pool, our app client and
+the identity pool by name (`infra/shared_signin.tf`), and our callback URLs are set in
+`aws-shared-infra`.
 
 **Two Terraform stacks:** `infra/foundation/` is retained (`prevent_destroy`, data and SSM) and
 applied only through `bootstrap.sh`; `infra/` is the disposable app stack and finds foundation
@@ -108,16 +109,17 @@ resources by name. Rules in [`infra/CLAUDE.md`](infra/CLAUDE.md).
 `web/src/configKeys.json`) → `web/public/config.json` (git-ignored, never hard-coded) → `loadConfig()`
 (same manifest, every key required, returns parsed values) → `toAmplifyOutputs()`, built by hand:
 Amplify JS is only a client library, with no Amplify backend tooling. A new key goes in the manifest
-and needs an `infra/outputs.tf` output (a test checks it).
+and needs an `infra/outputs.tf` output (a test checks it). The Cognito values come from the shared
+stack through `infra/shared_signin.tf`.
 
 **Pull-request checks** (GitHub Actions, `.github/workflows/ci.yml`, no AWS access): lint,
-type-check, test and build both packages, Terraform `fmt -check` and offline `validate`, the SSM-list
+test and build the web app, Terraform `fmt -check` and offline `validate`, the SSM-list
 check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `infra/foundation/ssm.tf`), a Trivy IaC scan
-of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), a Trivy dependency scan of both lockfiles (high or critical CVEs in runtime dependencies fail; accepted CVEs in `.trivyignore`); both Trivy reports go to GitHub code scanning. **Every Trivy exception has a reason and an `exp:` date** ([vulnerability-scanning.md](docs/security/vulnerability-scanning.md)), ShellCheck on
+of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), a Trivy dependency scan of the lockfile (high or critical CVEs in runtime dependencies fail; accepted CVEs in `.trivyignore`); both Trivy reports go to GitHub code scanning. **Every Trivy exception has a reason and an `exp:` date** ([vulnerability-scanning.md](docs/security/vulnerability-scanning.md)), ShellCheck on
 every `*.sh`, actionlint on the workflows, and the docs-index check (`scripts/check-docs-index.mjs`: one
 row per ADR file in `docs/adr/README.md`, and the relative links in `README.md`, `docs/README.md` and
 `docs/adr/README.md` resolve). Dependabot
-(`.github/dependabot.yml`) opens weekly update PRs for the pinned actions and both packages; the
+(`.github/dependabot.yml`) opens weekly update PRs for the pinned actions and the web package; the
 same checks run on each.
 
 **Branches:** pull requests target `develop`. A release is a pull request from `develop` into `main`,
@@ -143,7 +145,7 @@ PR description.
 
 | Area | Code | Read |
 |---|---|---|
-| Sign-in, allowlist, access flags, IAM | `functions/allowlist/`, `infra/auth.tf`, `infra/identity.tf`, `web/src/access.ts`, `web/src/locationPolicy.ts` | [auth-and-access.md](docs/features/auth-and-access.md), ADR 0003, 0009, 0010 |
+| Sign-in, allowlist, access flags, IAM | `infra/shared_signin.tf`, `infra/identity.tf`, `web/src/access.ts`, `web/src/locationPolicy.ts`; triggers in `aws-shared-infra/functions/cognito-triggers/` | [auth-and-access.md](docs/features/auth-and-access.md), ADR 0003, 0009, 0010, 0023 |
 | Personal folders | `web/src/locationPolicy.ts`, `infra/identity.tf` | [personal-folders.md](docs/features/personal-folders.md), ADR 0009 |
 | Drive screen, look, sidebar, **+ New**, file list, drive host, drive storage | `web/src/driveHost/`, `web/src/fileList/`, `web/src/theme/`, `web/src/storage/`, `web/src/styles.css` | [drive-ui.md](docs/features/drive-ui.md), [`web/CLAUDE.md`](web/CLAUDE.md), ADR 0002, 0015 |
 | Upload, download, Copy, Move, Edit, pager | `web/src/move/`, `web/src/edit/`, `web/src/pagination/` | [global-drive.md](docs/features/global-drive.md) |

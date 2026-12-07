@@ -89,8 +89,8 @@ Purging the original key's noncurrent version straight away would need `s3:Delet
 ### Session tags
 
 `global_access` and `personal` decide who can **move files into** `Deleted/`; `trash` = `yes`
-decides who can **see and manage** it. All three come from SSM `/family-drive/access` through the
-pre token generation trigger and the Identity Pool's tag mapping
+decides who can **see and manage** it. All three come from SSM `/shared-infra/apps/family-drive/access` through the
+shared pre token generation trigger and the shared identity pool's tag mapping (`aws-shared-infra`)
 ([auth-and-access.md](auth-and-access.md#id-token-claims-and-principal-tags)).
 
 ### IAM statements
@@ -236,7 +236,7 @@ sequenceDiagram
 | Location, Home and Restore's write check | `web/src/locationPolicy.ts` (`DELETED_PREFIX`, `locationPolicy`, `listDriveLocations`, `canWriteAt`) | `web/test/locationPolicy.test.ts` |
 | Wiring | `web/src/trash/feature.ts` (`delete` handler, custom actions, views, display text, the note), listed in `web/src/features.ts`; `useStableItems` in `web/src/driveHost/stableItems.ts` | playground |
 | CSS | `web/src/styles.css` (`.trash-view--restore` hides Delete's hard-coded "Deleted" progress column, `.folder-note`) | |
-| `trash` flag | `functions/allowlist/src/access.ts`, `infra/foundation_inputs.tf`, `infra/identity.tf`, `web/src/access.ts` | `access.test.ts` (both packages) |
+| `trash` flag | `aws-shared-infra/functions/cognito-triggers/src/apps/familyDrive.ts`, `infra/identity.tf`, `web/src/access.ts` | `familyDrive.test.ts` (in `aws-shared-infra`), `web/test/access.test.ts` |
 | Lifecycle and retention | `infra/foundation/files.tf`, `infra/foundation/main.tf`, `infra/foundation/ssm.tf` | `terraform validate` |
 | Playground | `web/src/playground/mockDrive.ts` (the in-memory drive shared by every feature, versioned) | |
 
@@ -247,7 +247,7 @@ Restore and Delete permanently run over Delete's selection, so they pass `useSta
 
 | Kind | Name | Used for |
 |---|---|---|
-| SSM | `/family-drive/access`, `"trash": true` per email | who manages `Deleted/`; set it for at least one person |
+| SSM | `/shared-infra/apps/family-drive/access`, `"trash": true` per email | who manages `Deleted/`; set it for at least one person |
 | Terraform (foundation) | `deleted_retention_days` (default 30, whole days ≥ 1) | the lifecycle rule and the SSM value |
 | SSM (Terraform-owned) | `/family-drive/deleted_retention_days` (`String`) | read by the app stack; **change the variable, never the parameter** |
 | `config.json` | `deletedRetentionDays` | the note; invalid → no note; missing → config error (every key is required) |
@@ -264,8 +264,9 @@ Changing the retention: edit the variable, run the foundation pipeline, then the
 | Files bucket, versioning, lifecycle rules `expire-deleted-folder`, `remove-deleted-folder-delete-markers` | `family-drive-files-<account>` | `aws_s3_bucket.files`, `aws_s3_bucket_versioning.files`, `aws_s3_bucket_lifecycle_configuration.files` | `infra/foundation/` (retained) |
 | Retention parameter | `/family-drive/deleted_retention_days` | `aws_ssm_parameter.deleted_retention_days` | `infra/foundation/` |
 | Its read and output | | `data.aws_ssm_parameter.deleted_retention_days`, `output.deleted_retention_days` | `infra/` |
-| Access levels (`trash` flag) | `/family-drive/access` | `aws_ssm_parameter.access` | `infra/foundation/` |
-| Tag mapping (`trash`) and role policy | Identity Pool `family-drive`, role `family-drive-authenticated` | `aws_cognito_identity_pool_provider_principal_tag.email`, `aws_iam_role_policy.authenticated` | `infra/` |
+| Access levels (`trash` flag) | `/shared-infra/apps/family-drive/access` | set by hand | `aws-shared-infra/foundation/` |
+| Tag mapping (`trash`) | Identity pool `shared-infra` | `aws_cognito_identity_pool_provider_principal_tag.shared` | `aws-shared-infra` |
+| Role policy | role `family-drive-authenticated` | `aws_iam_role_policy.authenticated` | `infra/` |
 
 ### API calls
 

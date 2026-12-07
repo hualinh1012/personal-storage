@@ -10,8 +10,8 @@
         "logs:PutLogEvents"
       ],
       "Resource": [
-        "arn:aws:logs:ap-southeast-1:084519186805:log-group:/aws/codepipeline/*",
-        "arn:aws:logs:ap-southeast-1:084519186805:log-group:/aws/codepipeline/*:log-stream:*"
+        "arn:aws:logs:ap-southeast-1:160767496912:log-group:/aws/codepipeline/*",
+        "arn:aws:logs:ap-southeast-1:160767496912:log-group:/aws/codepipeline/*:log-stream:*"
       ]
     },
     {
@@ -35,7 +35,7 @@
       "Action": [
         "s3:ListBucket"
       ],
-      "Resource": "arn:aws:s3:::family-drive-tfstate-084519186805",
+      "Resource": "arn:aws:s3:::family-drive-tfstate-160767496912",
       "Condition": {
         "StringLike": {
           "s3:prefix": [
@@ -52,7 +52,7 @@
         "s3:PutObject",
         "s3:DeleteObject"
       ],
-      "Resource": "arn:aws:s3:::family-drive-tfstate-084519186805/family-drive/*"
+      "Resource": "arn:aws:s3:::family-drive-tfstate-160767496912/family-drive/*"
     },
     {
       "Sid": "ReadFoundationParams",
@@ -61,7 +61,7 @@
         "ssm:GetParameter",
         "ssm:GetParameters"
       ],
-      "Resource": "arn:aws:ssm:ap-southeast-1:084519186805:parameter/family-drive/*"
+      "Resource": "arn:aws:ssm:ap-southeast-1:160767496912:parameter/family-drive/*"
     },
     {
       "Sid": "FilesBucketCorsOnly",
@@ -72,7 +72,7 @@
         "s3:GetBucketCORS",
         "s3:PutBucketCORS"
       ],
-      "Resource": "arn:aws:s3:::family-drive-files-084519186805"
+      "Resource": "arn:aws:s3:::family-drive-files-160767496912"
     },
     {
       "Sid": "WebBucket",
@@ -96,8 +96,8 @@
         "s3:DeleteObjectVersion"
       ],
       "Resource": [
-        "arn:aws:s3:::family-drive-web-084519186805",
-        "arn:aws:s3:::family-drive-web-084519186805/*"
+        "arn:aws:s3:::family-drive-web-160767496912",
+        "arn:aws:s3:::family-drive-web-160767496912/*"
       ]
     },
     {
@@ -107,7 +107,7 @@
         "cloudfront:CreateDistribution",
         "cloudfront:TagResource"
       ],
-      "Resource": "arn:aws:cloudfront::084519186805:distribution/*",
+      "Resource": "arn:aws:cloudfront::160767496912:distribution/*",
       "Condition": {
         "StringEquals": {
           "aws:RequestTag/Project": "family-drive"
@@ -124,7 +124,7 @@
         "cloudfront:TagResource",
         "cloudfront:UntagResource"
       ],
-      "Resource": "arn:aws:cloudfront::084519186805:distribution/*",
+      "Resource": "arn:aws:cloudfront::160767496912:distribution/*",
       "Condition": {
         "StringEquals": {
           "aws:ResourceTag/Project": "family-drive"
@@ -143,7 +143,7 @@
         "cloudfront:GetResponseHeadersPolicy"
       ],
       "Resource": [
-        "arn:aws:cloudfront::084519186805:distribution/*",
+        "arn:aws:cloudfront::160767496912:distribution/*",
         "arn:aws:cloudfront::*:cache-policy/*",
         "arn:aws:cloudfront::*:response-headers-policy/*"
       ]
@@ -157,7 +157,7 @@
         "cloudfront:UpdateOriginAccessControl",
         "cloudfront:DeleteOriginAccessControl"
       ],
-      "Resource": "arn:aws:cloudfront::084519186805:origin-access-control/*"
+      "Resource": "arn:aws:cloudfront::160767496912:origin-access-control/*"
     },
     {
       "Sid": "CloudFrontResponseHeadersPolicy",
@@ -167,7 +167,7 @@
         "cloudfront:UpdateResponseHeadersPolicy",
         "cloudfront:DeleteResponseHeadersPolicy"
       ],
-      "Resource": "arn:aws:cloudfront::084519186805:response-headers-policy/*"
+      "Resource": "arn:aws:cloudfront::160767496912:response-headers-policy/*"
     },
     {
       "Sid": "CloudFrontList",
@@ -208,46 +208,6 @@
       "Effect": "Allow",
       "Action": "route53:GetChange",
       "Resource": "arn:aws:route53:::change/*"
-    },
-    {
-      "Sid": "Lambdas",
-      "Effect": "Allow",
-      "Action": [
-        "lambda:CreateFunction",
-        "lambda:DeleteFunction",
-        "lambda:Get*",
-        "lambda:List*",
-        "lambda:UpdateFunctionCode",
-        "lambda:UpdateFunctionConfiguration",
-        "lambda:AddPermission",
-        "lambda:RemovePermission",
-        "lambda:TagResource",
-        "lambda:UntagResource"
-      ],
-      "Resource": "arn:aws:lambda:ap-southeast-1:084519186805:function:family-drive-*"
-    },
-    {
-      "Sid": "LambdaLogGroups",
-      "Effect": "Allow",
-      "Action": [
-        "logs:CreateLogGroup",
-        "logs:DeleteLogGroup",
-        "logs:PutRetentionPolicy",
-        "logs:DeleteRetentionPolicy",
-        "logs:TagResource",
-        "logs:UntagResource",
-        "logs:ListTagsForResource"
-      ],
-      "Resource": [
-        "arn:aws:logs:ap-southeast-1:084519186805:log-group:/aws/lambda/family-drive-*",
-        "arn:aws:logs:ap-southeast-1:084519186805:log-group:/aws/lambda/family-drive-*:*"
-      ]
-    },
-    {
-      "Sid": "DescribeLogGroups",
-      "Effect": "Allow",
-      "Action": "logs:DescribeLogGroups",
-      "Resource": "arn:aws:logs:ap-southeast-1:084519186805:log-group:*"
     }
   ]
 }

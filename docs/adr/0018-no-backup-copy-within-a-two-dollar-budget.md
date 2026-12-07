@@ -1,5 +1,7 @@
 # No backup copy of the files while the budget is about $2 a month
 
+> Amended by [0023](0023-sign-in-moves-to-aws-shared-infra.md): sign-in, the allowlist, access levels and budgets now live in `aws-shared-infra` (SSM `/shared-infra/apps/family-drive/...`), in account `160767496912`.
+
 Family Drive's whole running cost is kept to **about $2 a month**, and that ceiling outranks data durability. So there is **no backup copy** of the files outside the files bucket: no replication to another region or account, and no export. This confirms #54 (closed as not planned) and the accepted gap NFR-A4, now as a decision the owner made in [brief 1.0.0](../product/brief/1.0.0.md) rather than only a cost note.
 
 What protects the files today: versioning (noncurrent versions kept 30 days, ADR 0006), the Deleted folder (ADR 0011, 0012), `prevent_destroy` on the foundation stack (ADR 0004), and gated pipelines with a permissions boundary (#52, #53).

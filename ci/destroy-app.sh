@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Destroys the app stack (infra/) only: Cognito, Lambdas, Identity Pool,
-# CloudFront, the web bucket and the files bucket's CORS rule. The foundation
-# stack (state bucket, files bucket with the family's files, SSM parameters)
-# is not touched. Re-run the app pipeline to bring the app back.
+# Destroys the app stack (infra/) only: the authenticated role, CloudFront,
+# the web bucket and the files bucket's CORS rule. The foundation stack (state
+# bucket, files bucket with the family's files, SSM parameters) and the shared
+# sign-in (aws-shared-infra) are not touched. Re-run the app pipeline to bring the app back.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

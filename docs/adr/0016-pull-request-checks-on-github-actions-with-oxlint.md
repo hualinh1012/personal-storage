@@ -3,6 +3,8 @@
 > Partly superseded by [ADR 0017](0017-github-actions-starts-codepipeline-with-oidc.md): GitHub Actions now
 > starts the CodePipelines (with OIDC), and `ci.yml` runs on push to `main` only as part of `deploy.yml`.
 > `ci.yml` itself still has no AWS access.
+>
+> The **Lambdas** job and its Dependabot entry were removed by [ADR 0023](0023-sign-in-moves-to-aws-shared-infra.md): the triggers moved to `aws-shared-infra`, which checks them itself.
 
 Until now nothing checked a pull request: CodePipeline runs the tests only after a merge to `main`, as part of deploying. `.github/workflows/ci.yml` now runs on every pull request and every push to `main`:
 

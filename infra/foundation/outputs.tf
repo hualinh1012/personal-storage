@@ -13,12 +13,8 @@ output "files_bucket" {
 output "ssm_parameters" {
   value = [
     aws_ssm_parameter.google_client_id.name,
-    aws_ssm_parameter.google_client_secret.name,
-    aws_ssm_parameter.allowed_emails.name,
-    aws_ssm_parameter.access.name,
     aws_ssm_parameter.google_api_key.name,
     aws_ssm_parameter.google_project_number.name,
-    aws_ssm_parameter.budget_alert_email.name,
     aws_ssm_parameter.deleted_retention_days.name,
     aws_ssm_parameter.custom_domain.name,
     aws_ssm_parameter.certificate_arn.name,

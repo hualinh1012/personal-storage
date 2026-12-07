@@ -3,18 +3,23 @@
 Day-to-day operations, troubleshooting and the end-to-end test checklist for a running Family Drive.
 **Setting it up from scratch** is a separate, step-by-step guide: [docs/guides/setup-from-scratch.md](guides/setup-from-scratch.md).
 
-- **Account:** `084519186805`
+- **Account:** `160767496912`
 - **Region:** `ap-southeast-1` (Singapore)
 - **Project prefix:** `family-drive`
+- **Sign-in:** shared with other products, from the separate repository `aws-shared-infra` (checked out,
+  git-ignored, at `aws-shared-infra/`; its README says how to run it), in the same account
+  ([ADR 0023](adr/0023-sign-in-moves-to-aws-shared-infra.md)). Family Drive used to run in account
+  `084519186805`; it stays up until the switch (#198), but this code refuses to deploy to it.
 
 ## How it fits together
 
-There are two Terraform stacks and three pipelines.
+There are two Terraform stacks and three pipelines here, plus the shared sign-in.
 
 | Stack | Folder | Holds | Lifetime |
 |---|---|---|---|
-| **Foundation** | `infra/foundation/` | Terraform state bucket, files bucket (the family's files), SSM parameters, the monthly cost budget | **Retained.** Every resource has `prevent_destroy`. |
-| **App** | `infra/` | Cognito + Google sign-in, allowlist Lambdas, Identity Pool, CloudFront, web bucket, files bucket CORS rule | **Disposable.** Can be destroyed and recreated. |
+| **Foundation** | `infra/foundation/` | Terraform state bucket, files bucket (the family's files), SSM parameters (Drive import, Deleted retention, custom domain), the app roles' permissions boundary | **Retained.** Every resource has `prevent_destroy`. |
+| **App** | `infra/` | The authenticated role and its S3 policy, CloudFront, web bucket, files bucket CORS rule | **Disposable.** Can be destroyed and recreated. |
+| **Shared sign-in** | `aws-shared-infra` (other repository) | User pool with Google sign-in, Family Drive's app client, allowlist Lambdas, identity pool, the allowlist and access levels in SSM, the GitHub OIDC provider, the cost budgets | Its own pipelines; see its README. |
 
 | Pipeline | Runs | Started by (GitHub Actions) |
 |---|---|---|
@@ -39,11 +44,13 @@ stripping the old pipelines, the first deploy), runs what it can, and checks the
 `application`, then approve. **"Run the foundation pipeline"** is the same with target `foundation`;
 `foundation-then-application` runs both in order. To roll back, give an older commit of `main` as `ref`.
 
-Both stacks keep their state in `s3://family-drive-tfstate-084519186805`:
+Both stacks keep their state in `s3://family-drive-tfstate-160767496912`:
 - the foundation at `foundation/terraform.tfstate`;
 - the app at `family-drive/terraform.tfstate`.
 
-Order matters: **the foundation must exist before the app pipeline runs.**
+Order matters: **`aws-shared-infra` (both its stacks) and the foundation must exist before the app
+pipeline runs.** If `aws-shared-infra`'s root stack is destroyed and re-applied, its pools get new IDs:
+run the app pipeline again so `config.json` and the role's trust follow.
 
 ## This deployment
 
@@ -51,13 +58,14 @@ Set up by following the [setup guide](guides/setup-from-scratch.md). Values spec
 
 | | |
 |---|---|
-| Foundation pipeline role | `CodePipelineStarterTemplate-Terraf-CodePipelineRole-lvPDiLLs7PoE` |
-| App pipeline role | `CodePipelineStarterTemplate-Terraf-CodePipelineRole-Rlc9BkIMwwfd` |
+| Account | `160767496912` (both Terraform providers refuse any other: `allowed_account_ids`) |
+| Pipeline roles | The service role CodePipeline created for each pipeline in this account (pipeline **Settings → Service role**) |
 | GitHub trigger roles | `family-drive-gh-foundation`, `family-drive-gh-deploy`, `family-drive-gh-destroy` (`ci/iam/github-trigger-roles.sh`) |
 | GitHub repository variables | `AWS_ACCOUNT_ID`, `FOUNDATION_PIPELINE`, `DEPLOY_PIPELINE`, `DESTROY_PIPELINE` (the pipelines' names in the console); optional `SOURCE_ACTION` (the pipelines' source action name, default `CodeConnections`) |
-| Cognito domain | `family-drive-084519186805.auth.ap-southeast-1.amazoncognito.com` |
-| Files bucket | `family-drive-files-084519186805` |
-| Custom domain | `drive.linhwas.dev` (zone `Z04788981R8G05XYQJRR6`, certificate in us-east-1), set as the defaults in `infra/foundation/main.tf`: a value set only in SSM is reset on the next foundation run |
+| Cognito domain | `shared-infra-160767496912.auth.ap-southeast-1.amazoncognito.com` (from `aws-shared-infra`) |
+| App client | `family-drive`, in the user pool `shared-infra`; callback origins in `aws-shared-infra` (`apps.family-drive.callback_origins`) |
+| Files bucket | `family-drive-files-160767496912` |
+| Custom domain | None yet: the defaults in `infra/foundation/main.tf` are empty until `drive.linhwas.dev` is switched to this account (#198). That needs its own ACM certificate in us-east-1 in this account. A value set only in SSM is reset on the next foundation run |
 
 **Required controls on production** (#52, #92). These are what stops an unreviewed change reaching AWS.
 Keep them in place:
@@ -75,21 +83,22 @@ Keep them in place:
 ## Day-to-day
 
 **Add or remove a family member:**
-1. Edit `/family-drive/allowed_emails` in SSM.
-2. Re-run the app pipeline (**Actions → Deploy app → Run workflow**, then approve).
-3. While the OAuth consent screen is in **Testing** (always, once Google Drive import is set up), also add or
-   remove them under **Google Auth Platform → Audience → Test users**. Google blocks sign-in for anyone not listed.
+1. Edit `/shared-infra/apps/family-drive/allowed_emails` in SSM (comma-separated). No pipeline run is
+   needed: the shared triggers read it at every sign-in and token refresh.
+2. While the OAuth consent screen of the shared sign-in client is in **Testing**, also add or remove them
+   under **Google Auth Platform → Audience → Test users** (and on the Drive import client's consent screen,
+   if that is a separate Google project). Google blocks sign-in for anyone not listed.
 
-A removed person loses access within about **2 hours**: ID and access tokens are set to last 60 minutes, and the AWS credentials obtained with them up to another hour. Every token refresh re-checks the allowlist. To cut them off sooner, also delete their user in the Cognito user pool.
+A removed person loses access within about **2 hours**: ID and access tokens are set to last 60 minutes, and the AWS credentials obtained with them up to another hour. Every token refresh re-checks the allowlist. To cut them off sooner, also delete their user in the shared Cognito user pool (`shared-infra`; that also signs them out of every other product on it).
 
-When adding someone, also give them an entry in `/family-drive/access` if they need more than read-only ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)); when removing them, drop their entry too, or the plan stops because the email isn't on the allowlist.
+When adding someone, also give them an entry in `/shared-infra/apps/family-drive/access` if they need more than read-only ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)); when removing them, drop their entry too.
 
-**Change someone's access level:** edit `/family-drive/access` ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)) and re-run the app pipeline. It takes effect at their next token refresh, within about 2 hours, or at once when they sign out and back in.
+**Change someone's access level:** edit `/shared-infra/apps/family-drive/access` ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)). It takes effect at their next token refresh, within about 2 hours, or at once when they sign out and back in. **Nothing checks the value before it's used:** a malformed one stops every Family Drive sign-in until it's fixed. Write it to a file, check it with `jq . access.json`, then `aws ssm put-parameter --region ap-southeast-1 --overwrite --name /shared-infra/apps/family-drive/access --value file://access.json`, and sign in once to confirm.
 
-**Count active family members:** each token issue writes one line `{"event":"token","email":"…","source":"…"}` to `/aws/lambda/family-drive-pre-token-generation` (ADR 0019). Those logs keep **90 days**, so the query covers at most about three months. In CloudWatch, `ap-southeast-1`, open **Logs Insights**, select that log group, set the time range to the month, and run:
+**Count active family members:** each token issue writes one line `{"event":"token","app":"family-drive","email":"…","source":"…"}` to `/aws/lambda/shared-infra-pre-token-generation` (ADR 0019). That log group is shared by every product on the pool, so filter on the app. It keeps **90 days**, so the query covers at most about three months. In CloudWatch, `ap-southeast-1`, open **Logs Insights**, select that log group, set the time range to the month, and run:
 
 ```
-filter @message like /"event":"token"/
+filter @message like /"event":"token"/ and @message like /"app":"family-drive"/
 | parse @message /"email":"(?<email>[^"]+)"/
 | stats count_distinct(email) as active_members
 ```
@@ -101,23 +110,24 @@ Brief measure M3 needs at least 2. For who was active, use `... | stats count(*)
 **Change how long Deleted keeps files:** edit `deleted_retention_days` in `infra/foundation/main.tf` and push. Approve the foundation, then the app: the app runs after the foundation, so the note in `Deleted/` shows the new number. A shorter value also applies to files already there.
 
 **Use a custom domain** ([ADR 0014](adr/0014-custom-domain-as-foundation-variables.md)). Do these steps in order:
-1. Issue an ACM certificate in **us-east-1** (CloudFront's region) that covers the domain, for example `drive.example.com`. Validate it with DNS in Route 53. Its status must be **Issued**.
-2. In `infra/foundation/main.tf`, set the defaults of `custom_domain` (e.g. `drive.example.com`), `certificate_arn` (`arn:aws:acm:us-east-1:<account>:certificate/<id>`) and `hosted_zone_id` (from **Route 53 → Hosted zones**, the zone holding the name). Commit and merge, then approve the foundation: it writes them to SSM.
-3. Approve the app, which starts once the foundation has finished. It adds the domain to CloudFront, creates the `A`/`AAAA` alias records, and moves Cognito, CORS and `config.json` to `https://<domain>`. CloudFront takes 5–15 minutes to deploy. From then on, sign-in works only at the new address.
-4. Google: add `https://<domain>` to the OAuth client's **Authorized JavaScript origins**, and `https://<domain>/*` to the API key's website restriction. Remove the old `https://<id>.cloudfront.net` entries.
-5. Share the new address. Anyone with the app on their home screen re-adds it once from the new address.
+1. Issue an ACM certificate in **us-east-1** (CloudFront's region), in this account, that covers the domain, for example `drive.example.com`. Validate it with DNS in Route 53. Its status must be **Issued**.
+2. Add `https://<domain>` to `apps.family-drive.callback_origins` in `aws-shared-infra` and apply that stack, so sign-in will work at the new address. Keep the CloudFront address there until the switch is done.
+3. In `infra/foundation/main.tf`, set the defaults of `custom_domain` (e.g. `drive.example.com`), `certificate_arn` (`arn:aws:acm:us-east-1:<account>:certificate/<id>`) and `hosted_zone_id` (from **Route 53 → Hosted zones**, the zone holding the name, in this account). Commit and merge, then approve the foundation: it writes them to SSM.
+4. Approve the app, which starts once the foundation has finished. It adds the domain to CloudFront, creates the `A`/`AAAA` alias records, and moves CORS and `config.json` to `https://<domain>`. CloudFront takes 5–15 minutes to deploy. From then on, the app runs at the new address.
+5. Google: add `https://<domain>` to the Drive import OAuth client's **Authorized JavaScript origins**, and `https://<domain>/*` to the API key's website restriction. Then remove the old `https://<id>.cloudfront.net` entries there and from `callback_origins` in `aws-shared-infra`.
+6. Share the new address. Anyone with the app on their home screen re-adds it once from the new address.
 
-To go back to the CloudFront address, set all three variables back to `""` and merge the same way. A partial set stops the app plan.
+To go back to the CloudFront address, set all three variables back to `""` and merge the same way (and make sure the CloudFront address is in `callback_origins`). A partial set stops the app plan.
 
 **Recover an overwritten file, or one deleted outside the app (within 30 days):**
 ```bash
-aws s3api list-object-versions --bucket family-drive-files-084519186805 --prefix "Global/<path>"
+aws s3api list-object-versions --bucket family-drive-files-160767496912 --prefix "Global/<path>"
 ```
 - **Deleted file:** delete its *delete marker* (the newest version, marked `IsLatest` in the `DeleteMarkers` list).
 - **Overwritten file:** copy the older version back over it.
 - **Deleted permanently or emptied from Deleted:** every version under `Deleted/` is gone and can't be recovered.
 
-**Cost alert:** the foundation has an AWS budget of `monthly_budget_usd` (default $2) a month that emails `/family-drive/budget_alert_email` at 100% of actual and of forecast spend. Set the address (`aws ssm put-parameter --overwrite --name /family-drive/budget_alert_email --value 'you@gmail.com'`), then run the foundation pipeline; until then there are no notifications. Check: `aws budgets describe-notifications-for-budget --account-id <account> --budget-name family-drive-monthly` lists two notifications.
+**Cost alert:** the budgets live in `aws-shared-infra`'s foundation (`foundation/budget.tf`), not here: an account-wide monthly budget and a `family-drive` budget (about $2, ADR 0018) filtered on the `Project` tag. They email the addresses in `/shared-infra/budget_alert_emails`. The `family-drive` budget sees costs only once `Project` is an active cost allocation tag (**Billing → Cost allocation tags**). Sign-in's own costs are tagged `shared-infra`. To change the amount or the addresses, follow `aws-shared-infra`'s README. Check with `aws budgets describe-budgets --account-id 160767496912`.
 
 **Storage cost:** files under `Global/` and `Personal/` move to S3 Intelligent-Tiering within a day or two of being uploaded, and to cheaper tiers when nobody opens them for 30 days. Only the tiers that open instantly are used (ADR 0013). Don't turn on Intelligent-Tiering's archive tiers or switch to a Glacier class: downloads, previews, Move and Delete would fail on archived files.
 
@@ -125,16 +135,15 @@ aws s3api list-object-versions --bucket family-drive-files-084519186805 --prefix
 simulator. Creating a `family-drive-*` role without the boundary must be denied, and with it allowed:
 
 ```bash
-aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::084519186805:role/family-drive-x --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::160767496912:role/family-drive-x --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
 ```
 
 ```bash
-aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::084519186805:role/family-drive-x --context-entries ContextKeyName=iam:PermissionsBoundary,ContextKeyValues=arn:aws:iam::084519186805:policy/family-drive-boundary,ContextKeyType=string --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+aws iam simulate-custom-policy --policy-input-list file://ci/iam/app-pipeline-identity-policy.json --action-names iam:CreateRole iam:PutRolePolicy --resource-arns arn:aws:iam::160767496912:role/family-drive-x --context-entries ContextKeyName=iam:PermissionsBoundary,ContextKeyValues=arn:aws:iam::160767496912:policy/family-drive-boundary,ContextKeyType=string --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
 ```
 
 The first prints `implicitDeny` for both actions, the second `allowed`. In the console,
-`family-drive-pre-sign-up`, `family-drive-pre-token-generation` and `family-drive-authenticated` show
-**Permissions boundary: family-drive-boundary**.
+`family-drive-authenticated` shows **Permissions boundary: family-drive-boundary**.
 
 **Turn on the Content Security Policy (#55):** it ships as `Content-Security-Policy-Report-Only`, so
 browsers only log what it would block. Go through the end-to-end checklist below with the browser's
@@ -146,7 +155,7 @@ push. If something breaks after that, set it back to `false` and push.
 **Change the foundation:** edit `infra/foundation/` and push. `deploy.yml` asks to approve the foundation, then the app.
 
 **Take the app down:** **Actions → Destroy app → Run workflow**, type `destroy-family-drive`, then approve.
-The files, settings and state stay. Bring it back by running the app pipeline.
+The files, settings, state and the shared sign-in stay. Bring it back by running the app pipeline.
 
 **When a pipeline is renamed or recreated:** set its name in the matching GitHub repository variable, and
 re-run `ci/iam/github-trigger-roles.sh` with the same name (see the script's header).
@@ -161,15 +170,18 @@ re-run `ci/iam/github-trigger-roles.sh` with the same name (see the script's hea
 | `S3 bucket "family-drive-tfstate-…" does not exist` | App pipeline ran before the foundation | Run the foundation pipeline first. |
 | App plan fails: `reading SSM Parameter (/family-drive/deleted_retention_days)` … not found | The foundation hasn't been applied since auto-empty was added (ADR 0012) | Run the foundation pipeline, then the app pipeline. |
 | `AccessDenied … ssm:GetParameter` / `s3:CreateBucket` / … | Policy not attached to the role the action runs as | Attach the matching file from `ci/iam/`. |
-| Plan stops: `…still the CHANGE_ME placeholder` / `must be an email address` | SSM values not set | Do [setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm). |
-| Plan stops: `SSM /family-drive/access must be a JSON object…` / `Every entry in SSM /family-drive/access…` / `…same email more than once` / `…must also be in /family-drive/allowed_emails` | `access` not set, or not in the format of [setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm) | Fix the value ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)). Check the JSON with `jq . access.json`. |
-| Everyone suddenly read-only, no personal folders | `access` is `{}` or misses them, or the app was deployed before it was set | Set `access` ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)), re-run the app pipeline, then sign out and back in. |
+| App plan stops: `Expected exactly one Cognito user pool named "shared-infra"…` | `aws-shared-infra` hasn't been applied in this account | Apply it (its README), then re-run the app pipeline. |
+| App plan stops in `infra/shared_signin.tf`: `Invalid function argument` from `index(…)`, or no identity pool `shared-infra` | The shared user pool has no app client named `family-drive`, or the shared root stack is half-applied | Add `family-drive` to `apps` in `aws-shared-infra` (foundation and root) and apply it. |
+| App plan warns: `Sign-in won't work at https://…: add it to apps.family-drive.callback_origins` | The app's address isn't one of the shared app client's callback URLs | Add it in `aws-shared-infra/variables.tf` and apply that stack. The app deploys anyway; sign-in there fails with `redirect_mismatch` until then. |
+| Nobody can sign in to Family Drive (generic Cognito error after Google, not the access-denied page); `/aws/lambda/shared-infra-pre-token-generation` shows `access levels are not valid JSON` or `access for …` | `/shared-infra/apps/family-drive/access` is malformed. Nothing checks it before it's used | Fix the value ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)); check the JSON with `jq . access.json`. It applies at the next sign-in, no deploy. |
+| Everyone signs in but gets AccessDenied on every S3 call | `authenticated_role_name` for `family-drive` isn't set in `aws-shared-infra`, so they get `shared-infra-authenticated-no-access`; or the shared pool was recreated and the role still trusts the old identity pool | Set it and apply `aws-shared-infra`; re-run the app pipeline. |
+| Everyone suddenly read-only, no personal folders | `access` is `{}` or misses them | Set `access` ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)), then sign out and back in. |
 | A person can't upload or delete in the shared drive, or has no personal folder on Home | That's their access level in `access` | Change it (Day-to-day). |
-| Nobody sees `Deleted/` on Home | No one has `"trash": true` in `access`, or they haven't signed in again since | Set it ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)), re-run the app pipeline, sign out and back in. |
-| Delete fails with "Couldn't move it to Deleted (AccessDenied…)" | The app stack wasn't re-applied after this change (no `Deleted/` statements or `trash` tag mapping) | Re-run the app pipeline. |
+| Nobody sees `Deleted/` on Home | No one has `"trash": true` in `access`, or they haven't signed in again since | Set it ([setup step 6](guides/setup-from-scratch.md#step-6-set-the-settings-in-ssm)), sign out and back in. |
+| Delete fails with "Couldn't move it to Deleted (AccessDenied…)" | The app stack wasn't re-applied after this change (no `Deleted/` statements), or `trash` is missing from `principal_tags` in `aws-shared-infra` | Re-run the app pipeline; check the shared tag mapping. |
 | Restore says the file "was in <email>'s personal folder, which only they can write to" | Trash managers can't write into other people's personal folders | Give that person `trash` for a moment, or move it back in the console (strip ` (deleted …)` from the name). |
 | Stage fails but the action "Didn't run" | The action couldn't start: missing log or artifact permissions, or wrong input artifact | Check the stage error. The `CommandsActionLogs` and `PipelineArtifacts` statements cover the usual cases. |
-| Deploy job fails at "Configure AWS credentials": `The web identity token provided could not be validated` | AWS doesn't trust GitHub's tokens: no OIDC provider for `token.actions.githubusercontent.com` in the account, or its audiences lack `sts.amazonaws.com` | IAM → Identity providers: create it (or add the audience). `github-trigger-roles.sh` creates it when it's missing. |
+| Deploy job fails at "Configure AWS credentials": `The web identity token provided could not be validated` | AWS doesn't trust GitHub's tokens: no OIDC provider for `token.actions.githubusercontent.com` in the account, or its audiences lack `sts.amazonaws.com` | The provider belongs to `aws-shared-infra`'s foundation: apply that first. (`github-trigger-roles.sh` reuses it, and creates one only if it's missing.) |
 | Deploy job fails at "Configure AWS credentials": `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The role's trust doesn't match the token's subject: trust written as `repo:owner/name:…` while the repository sends immutable subjects (`repo:owner@id/name@id:…`), the environment name differs, the repository was renamed or transferred, or the role doesn't exist yet | Re-run `bash ci/iam/github-trigger-roles.sh` with `gh` signed in: it reads the subject prefix from GitHub (`REPO=owner/name` if the repository moved). Check the environment names (`foundation`, `app`, `destroy`). |
 | Deploy job fails at "Configure AWS credentials": role ARN `arn:aws:iam:::role/…` | The repository variable `AWS_ACCOUNT_ID` isn't set | Set it under **Settings → Secrets and variables → Actions → Variables**. |
 | `AccessDenied … codepipeline:StartPipelineExecution` | The pipeline's name differs from the one the role was made for | Set `FOUNDATION_PIPELINE` / `DEPLOY_PIPELINE` / `DESTROY_PIPELINE` to the console names and re-run `github-trigger-roles.sh` with the same names. |
@@ -178,27 +190,27 @@ re-run `ci/iam/github-trigger-roles.sh` with the same name (see the script's hea
 | Destroy fails at `terraform init`: `Unable to access object "family-drive/terraform.tfstate"` … `HeadObject` … `403 Forbidden` | The destroy pipeline's role doesn't have the app policies (the console gives it its own role) | Attach them: `bash ci/iam/attach-app-policies.sh <destroy-pipeline-role>` ([setup step 12](guides/setup-from-scratch.md#step-12-the-destroy-pipeline-manual-only), item 6). The role is the last part of `aws codepipeline get-pipeline --name <pipeline> --query pipeline.roleArn`. |
 | Deploy app run waits forever at "Waiting for review" | Nobody approved the environment | **Actions → the run → Review deployments → Approve**. A newer run waits behind it (concurrency group `aws-app`): approve or reject the older run first. |
 | The pipeline started on a push by itself, as well as from GitHub | Its push trigger is still on | Remove the trigger in the pipeline's settings (setup guide step 4.1 / 7.1). |
-| `cognito-identity:SetPrincipalTagAttributeMap` / `GetPrincipalTagAttributeMap` AccessDenied | The app pipeline role has a policy from before personal folders | Re-attach the app policies (`bash ci/iam/attach-app-policies.sh <app-pipeline-role>`). |
-| AccessDenied opening your own personal folder | The Identity Pool's principal tag mapping is missing (stack not re-applied), or the account's email has capitals in its claim | Re-run the app pipeline; check the `email` claim in the ID token is lower case (ADR 0009). |
+| AccessDenied on `cognito-idp:ListUserPools`, `DescribeUserPoolClient`, `cognito-identity:DescribeIdentityPool` or another Cognito read | The app pipeline role has the policies from before the shared sign-in | Re-attach the app policies (`bash ci/iam/attach-app-policies.sh <app-pipeline-role>`). |
+| AccessDenied opening your own personal folder | The shared identity pool's principal tag mapping lacks `email` or `personal` (`principal_tags` in `aws-shared-infra`), or the account's email has capitals in its claim | Fix the mapping there and apply it; check the `email` claim in the ID token is lower case (ADR 0009). |
 | `iam:PassRole on … family-drive-authenticated` | Older policy limited PassRole with `iam:PassedToService`, which Cognito Identity doesn't send | Re-attach the app policies (`bash ci/iam/attach-app-policies.sh <app-pipeline-role>`). |
-| Signing in on `http://localhost:5173` fails with `redirect_mismatch`, or the drive shows CORS errors there | Production doesn't trust localhost (#57) | Set `dev_origin` and apply from your machine ([setup step 11](guides/setup-from-scratch.md#step-11-local-development-against-the-real-backend)). |
-| `AccessDenied` on a `cloudfront:` or `cognito-` action for a resource that exists | The app pipeline only changes distributions, user pools and identity pools tagged `Project = family-drive` (#58) | Tag it `Project = family-drive` in the console (Terraform's `default_tags` set it on everything it creates), or re-attach the current `ci/iam/app-pipeline-policy.json`. |
-| Foundation pipeline fails with `AccessDenied` on `budgets:ModifyBudget` or another `budgets:` action | The foundation pipeline's inline policy predates the cost budget (#98) | Re-attach `ci/iam/foundation-pipeline-policy.json` to the foundation pipeline role, then re-run the foundation. |
+| Signing in on `http://localhost:5173` fails with `redirect_mismatch`, or the drive shows CORS errors there | Production doesn't trust localhost (#57) | Add it to `callback_origins` in `aws-shared-infra` and apply that; set `dev_origin` and apply from your machine ([setup step 11](guides/setup-from-scratch.md#step-11-local-development-against-the-real-backend)). |
+| Signing in at the app's address fails with `redirect_mismatch` | The address isn't in `apps.family-drive.callback_origins` (the app plan warns about it) | Add it in `aws-shared-infra` and apply that stack. |
+| `AccessDenied` on a `cloudfront:` action for a distribution that exists | The app pipeline only changes distributions tagged `Project = family-drive` (#58) | Tag it `Project = family-drive` in the console (Terraform's `default_tags` set it on everything it creates), or re-attach the current `ci/iam/app-pipeline-policy.json`. |
 | App plan or apply fails on a role with `NoSuchEntity` / `policy/family-drive-boundary` | The foundation hasn't created the boundary yet (#53) | Run the foundation pipeline (with `ci/iam/foundation-pipeline-policy.json` re-attached), then the app pipeline. |
-| `AccessDenied … iam:CreateRole` / `iam:PutRolePolicy` / `iam:AttachRolePolicy` on a `family-drive-*` role | The role doesn't set `permissions_boundary = local.permissions_boundary`, or the policy attached to the pipeline role is older than the code | Set the boundary on the role; re-attach the current `ci/iam/app-pipeline-policy.json`. |
+| `AccessDenied … iam:CreateRole` / `iam:PutRolePolicy` on a `family-drive-*` role | The role doesn't set `permissions_boundary = local.permissions_boundary`, or the policy attached to the pipeline role is older than the code | Set the boundary on the role; re-attach the current `ci/iam/app-pipeline-policy.json`. |
 | Attaching the app pipeline policy fails: `Your policy exceeds the non-whitespace character limit of 10240` | The old single inline policy plus the starter template's inline policy exceed IAM's inline limit for one role | Use the two managed policies: `bash ci/iam/attach-app-policies.sh <app-pipeline-role>` (it also removes the old inline one). |
 | A permission added to an app role has no effect (AccessDenied in the app) | The boundary `family-drive-boundary` doesn't allow it (#53) | Widen `infra/foundation/boundary.tf`, run the foundation pipeline, then the app pipeline. |
 | `Node >= 24.15 (24.x) or >= 26 required` | The Commands image has an older Node, or 25.x (25 is rejected, as jsdom 31 does not cover it) | Install Node 24.15+ or 26 in the commands before running the script, e.g. `npm install -g n && n 24 && hash -r`. |
-| Google shows `redirect_uri_mismatch` | [Setup step 8](guides/setup-from-scratch.md#step-8-finish-google-sign-in) not done, or the Cognito domain changed after the app was recreated | Add the current `https://<cognito_domain>/oauth2/idpresponse` ([setup step 8](guides/setup-from-scratch.md#step-8-finish-google-sign-in)). Google's error details page shows the exact URI it received. |
+| Google shows `redirect_uri_mismatch` | [Setup step 8](guides/setup-from-scratch.md#step-8-finish-google-sign-in) not done on the shared sign-in client | Add `https://shared-infra-160767496912.auth.ap-southeast-1.amazoncognito.com/oauth2/idpresponse` to the client in `/shared-infra/google_client_id` ([setup step 8](guides/setup-from-scratch.md#step-8-finish-google-sign-in)). Google's error details page shows the exact URI it received. |
 | Google says the account can't access the app (consent screen in Testing) | The account isn't a test user | Add it under **Test users** ([setup step 5](guides/setup-from-scratch.md#step-5-google-oauth-client-and-consent-screen); publishing isn't an option once Google Drive import is set up). |
 | Import from Google Drive: `Error 400: origin_mismatch` | The site isn't an **Authorized JavaScript origin** on the OAuth client | Add `https://<id>.cloudfront.net` exactly, no trailing slash ([setup step 10](guides/setup-from-scratch.md#step-10-optional-google-drive-import)). |
 | Import from Google Drive: Picker says "The API developer key is invalid" | The API key's website restriction doesn't include the site (Picker reports it as an invalid key) | Add `https://<id>.cloudfront.net/*` to the key's **Websites** restriction ([setup step 10](guides/setup-from-scratch.md#step-10-optional-google-drive-import)). |
-| Import from Google Drive says "isn't set up yet" | The two Google SSM values are still `CHANGE_ME`, or the app pipeline hasn't run since they were set | Set them and re-run the app pipeline ([setup step 10](guides/setup-from-scratch.md#step-10-optional-google-drive-import)). |
+| Import from Google Drive says "isn't set up yet" | One of the Google SSM values (`/family-drive/google_client_id`, `google_api_key`, `google_project_number`) is still `CHANGE_ME`, or the app pipeline hasn't run since they were set | Set them and re-run the app pipeline ([setup step 10](guides/setup-from-scratch.md#step-10-optional-google-drive-import)). |
 
 ## Using the drive
 
-- The drive shows only what's under the **`Global/`** prefix of `family-drive-files-084519186805` (the shared drive, opened by default), for people who have one their own **`Personal/<email>/`** folder, and for trash managers the **`Deleted/`** folder. Click **Home** in the path to switch between them. Those are the only places signed-in users can read or write. Files uploaded elsewhere in the bucket (for example the root) won't appear: move them under `Global/`.
-- **Access levels** (SSM `/family-drive/access`, ADR 0010): with read-only access to the shared drive, Upload, Import, Create folder, Delete and Move are hidden there, and S3 refuses them anyway. A personal folder is always fully writable by its owner.
+- The drive shows only what's under the **`Global/`** prefix of `family-drive-files-160767496912` (the shared drive, opened by default), for people who have one their own **`Personal/<email>/`** folder, and for trash managers the **`Deleted/`** folder. Click **Home** in the path to switch between them. Those are the only places signed-in users can read or write. Files uploaded elsewhere in the bucket (for example the root) won't appear: move them under `Global/`.
+- **Access levels** (SSM `/shared-infra/apps/family-drive/access`, ADR 0010): with read-only access to the shared drive, Upload, Import, Create folder, Delete and Move are hidden there, and S3 refuses them anyway. A personal folder is always fully writable by its owner.
 - **Personal folders** are private in the app: only their owner can open them, enforced by IAM (ADR 0009). The account owner still sees them in the S3 console. The folder name is the email in lower case; to give someone files privately, upload them to `Personal/<their email>/` in the console. When someone leaves the allowlist their folder stays in S3, unreachable from the app; delete it in the console if it's no longer needed (versioning keeps deleted files for 30 days).
 - The file browser (Storage Browser) lists, uploads (including large files and folders), creates folders, downloads, copies and deletes. Everyone on the allowlist shares the same files; those with write access can delete them; overwritten files can be recovered for 30 days (see Day-to-day).
 - **Delete** never removes a file straight away: it moves it (or every file in a folder) to the **Deleted** folder, keeping its path and adding ` (deleted <date time> <code>)` to the name (ADR 0011). Only people with `trash` see `Deleted/` on Home; there the ⋮ menu offers **Restore** (back where it was, never over a file that's there now), **Delete permanently** (gone with every version, can't be undone) and **Empty Deleted**. Each asks to confirm. Files over 5 GB can't be deleted from the app (S3's single-copy limit, as for Move).
@@ -212,7 +224,7 @@ re-run `ci/iam/github-trigger-roles.sh` with the same name (see the script's hea
 
 Running the app locally against the deployed backend is [setup step 11](guides/setup-from-scratch.md#step-11-local-development-against-the-real-backend).
 
-Tests: `npm test --prefix functions/allowlist` and `npm test --prefix web`.
+Tests: `npm test --prefix web`. The sign-in triggers' tests are in `aws-shared-infra` (`npm --prefix functions/cognito-triggers test`).
 
 **Preview playground (no AWS needed):** with `npm run dev --prefix web` running, open `http://localhost:5173/playground.html`. It renders this app's own preview viewers (Markdown, PDF) and the too-big message with sample files. It's dev-only and not in the production build. `playground.html?view=drive` shows the real drive screen with sample folders and files, for checking layout; previews there show an error because there is no real S3. Add `&access=read`, `&access=read%2Bpersonal`, `&access=write` or `&access=write%2Bpersonal%2Btrash` to preview another access level (default: everything, including the Deleted folder). Move, Delete, Restore, Delete permanently, Empty Deleted, Edit (`linh/shopping list.txt`) and Import from Google Drive (fake Google) all work there on one in-memory drive, so each sees the others' changes; a reload resets it.
 
@@ -236,15 +248,15 @@ Run after a deploy, ideally in a private window.
   - Delete a file and a folder in `Global/`: they disappear, and appear under Home → `Deleted/Global/…` with ` (deleted …)` in each file's name. The ⋮ menu in `Global/` has no other delete.
   - In `Deleted/` the ⋮ menu offers only Download, Restore, Delete permanently and Empty Deleted.
   - Restore the file: it's back where it was and gone from `Deleted/`. Delete it again, put a file with the same name in its place, and Restore: it's refused with "already at".
-  - Delete permanently a file in `Deleted/`: `aws s3api list-object-versions --bucket family-drive-files-084519186805 --prefix "Deleted/"` no longer lists any version of it.
+  - Delete permanently a file in `Deleted/`: `aws s3api list-object-versions --bucket family-drive-files-160767496912 --prefix "Deleted/"` no longer lists any version of it.
   - Empty Deleted: `Deleted/` is empty, and so is that listing.
   - Delete a file in your personal folder: it lands in `Deleted/Personal/<your email>/`.
   - `Deleted/` shows "Files here are removed for good 30 days after they were deleted." above the list; `Global/` and your personal folder don't.
-  - `aws s3api get-bucket-lifecycle-configuration --bucket family-drive-files-084519186805` lists `expire-deleted-folder` (30 days, noncurrent 1 day) and `remove-deleted-folder-delete-markers`, both with prefix `Deleted/`.
+  - `aws s3api get-bucket-lifecycle-configuration --bucket family-drive-files-160767496912` lists `expire-deleted-folder` (30 days, noncurrent 1 day) and `remove-deleted-folder-delete-markers`, both with prefix `Deleted/`.
 - [ ] **Intelligent-Tiering** (ADR 0013):
   - The same lifecycle listing has `intelligent-tiering-global` and `intelligent-tiering-personal` (transition to `INTELLIGENT_TIERING` at 0 days, prefixes `Global/` and `Personal/`), and nothing transitions `Deleted/`.
-  - `aws s3api list-bucket-intelligent-tiering-configurations --bucket family-drive-files-084519186805` lists none: no archive tiers.
-  - A day or two after the foundation apply, `aws s3api head-object --bucket family-drive-files-084519186805 --key "Global/<a file over 128 KB>"` shows `"StorageClass": "INTELLIGENT_TIERING"`. Download, preview, Move and Copy that file; all work as before.
+  - `aws s3api list-bucket-intelligent-tiering-configurations --bucket family-drive-files-160767496912` lists none: no archive tiers.
+  - A day or two after the foundation apply, `aws s3api head-object --bucket family-drive-files-160767496912 --key "Global/<a file over 128 KB>"` shows `"StorageClass": "INTELLIGENT_TIERING"`. Download, preview, Move and Copy that file; all work as before.
 - [ ] Signed in as someone with write access but no `trash`: Delete still works, Home doesn't list `Deleted/`, and a direct list of `Deleted/` (e.g. `list` from `aws-amplify/storage` in the console) fails with AccessDenied.
 - [ ] **Home** lists `Global/` and `Personal/<your email>/` (and `Deleted/` with `trash`), nothing else. In your personal folder, upload, preview, download, move a file into a subfolder and delete it.
 - [ ] Signed in as A, a direct request for B's folder is denied: in the browser console on the drive, a list of `Personal/<B's email>/` (e.g. with the `list` API from `aws-amplify/storage`) fails with AccessDenied. Or check the role with the IAM policy simulator, setting the `aws:PrincipalTag/email` context key.
@@ -255,10 +267,10 @@ Run after a deploy, ideally in a private window.
   - C sees the same read-only `Global/`, but in `Personal/<C's email>/` can upload, move and delete.
   - Signed in as B or C, a direct upload or delete under `Global/` (e.g. `uploadData`/`remove` from `aws-amplify/storage` in the console) fails with AccessDenied; as B, so does listing `Personal/<B's email>/`. Or check with the IAM policy simulator, setting `aws:PrincipalTag/global_access` and `aws:PrincipalTag/personal`.
   - An allowlisted email with no entry behaves like B.
-  - Change B to `write`, re-run the app pipeline, sign B out and in: B can now upload in `Global/`.
+  - Change B to `write` in SSM, sign B out and in: B can now upload in `Global/` (no pipeline run needed).
 - [ ] Sign out returns to the landing page.
 - [ ] On an Android phone and an iPhone, add the drive to the home screen: the icon is the blue folder, it opens without the browser bar, and Google sign-in comes back into the app (not a browser tab) and lands in the drive.
-- [ ] Remove an email from SSM, re-run the app pipeline, and confirm that account is refused within about 2 hours (or at once after deleting its Cognito user).
+- [ ] Remove an email from `/shared-infra/apps/family-drive/allowed_emails` and confirm that account is refused within about 2 hours (or at once after deleting its Cognito user).
 
 **Import from Google Drive** (needs [setup step 10](guides/setup-from-scratch.md#step-10-optional-google-drive-import); use a test folder in Family Drive):
 

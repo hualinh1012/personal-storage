@@ -1,14 +1,11 @@
-resource "aws_cognito_identity_pool" "main" {
-  identity_pool_name               = var.project
-  allow_unauthenticated_identities = false
-
-  cognito_identity_providers {
-    client_id               = aws_cognito_user_pool_client.web.id
-    provider_name           = aws_cognito_user_pool.main.endpoint
-    server_side_token_check = true
-  }
-}
-
+# Family Drive's role for its signed-in users. The shared identity pool
+# (aws-shared-infra, shared_signin.tf) hands it to tokens from this app's client
+# (its var.apps[<project>].authenticated_role_name) and passes the ID-token
+# claims email, global_access, personal and trash as session tags, which the
+# statements below match on. `email` keys the personal folder (by email rather
+# than identity ID, so folders survive a new identity pool); the other three are
+# the access level the shared pre token generation trigger adds from SSM
+# /shared-infra/apps/family-drive/access.
 data "aws_iam_policy_document" "authenticated_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"]
@@ -21,7 +18,7 @@ data "aws_iam_policy_document" "authenticated_assume" {
     condition {
       test     = "StringEquals"
       variable = "cognito-identity.amazonaws.com:aud"
-      values   = [aws_cognito_identity_pool.main.id]
+      values   = [data.aws_cognito_identity_pool.shared.id]
     }
 
     condition {
@@ -62,10 +59,11 @@ data "aws_iam_policy_document" "authenticated" {
     resources = ["${data.aws_s3_bucket.files.arn}/Global/*"]
   }
 
-  # Per-person access levels (issue #15, ADR 0010): the pre token generation
-  # trigger sets the `global_access` and `personal` claims from SSM
-  # /family-drive/access, and the principal tag mapping below passes them to
-  # STS as session tags. A missing tag fails these conditions: read-only.
+  # Per-person access levels (issue #15, ADR 0010): the shared pre token
+  # generation trigger sets the `global_access` and `personal` claims from SSM
+  # /shared-infra/apps/family-drive/access, and the shared identity pool's
+  # principal tag mapping passes them to STS as session tags. A missing tag
+  # fails these conditions: read-only.
   statement {
     sid = "WriteDriveObjects"
     actions = [
@@ -107,7 +105,7 @@ data "aws_iam_policy_document" "authenticated" {
   }
 
   # Personal folders (ADR 0009): Personal/<email>/, where <email> is the
-  # caller's `email` session tag (see the principal tag mapping below), only
+  # caller's `email` session tag (from the shared principal tag mapping), only
   # for people whose `personal` tag is "yes". "$$" keeps the IAM variable
   # literal instead of Terraform interpolation.
   statement {
@@ -212,32 +210,8 @@ data "aws_iam_policy_document" "authenticated" {
   }
 }
 
-# Passes ID-token claims to STS as session tags, which the statements above
-# match on. `email` keys the personal folder (by email rather than identity ID,
-# so folders survive recreating this stack); `global_access`, `personal` and
-# `trash` are the access level added by the pre token generation trigger.
-resource "aws_cognito_identity_pool_provider_principal_tag" "email" {
-  identity_pool_id       = aws_cognito_identity_pool.main.id
-  identity_provider_name = aws_cognito_user_pool.main.endpoint
-  use_defaults           = false
-  principal_tags = {
-    email         = "email"
-    global_access = "global_access"
-    personal      = "personal"
-    trash         = "trash"
-  }
-}
-
 resource "aws_iam_role_policy" "authenticated" {
   name   = "drive-access"
   role   = aws_iam_role.authenticated.id
   policy = data.aws_iam_policy_document.authenticated.json
-}
-
-resource "aws_cognito_identity_pool_roles_attachment" "main" {
-  identity_pool_id = aws_cognito_identity_pool.main.id
-
-  roles = {
-    authenticated = aws_iam_role.authenticated.arn
-  }
 }

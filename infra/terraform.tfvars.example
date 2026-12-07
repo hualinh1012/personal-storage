@@ -1,5 +1,6 @@
 # Optional overrides for local runs (copy to terraform.tfvars, git-ignored).
-# Google client and allowed emails come from SSM, managed by infra/foundation.
+# The Google client for Drive import comes from SSM (infra/foundation); sign-in
+# and the allowlist come from aws-shared-infra.
 project              = "family-drive"
 region               = "ap-southeast-1"
 # Only while developing locally against the real backend (issue #57). Leave it

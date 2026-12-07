@@ -1,9 +1,0 @@
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "node", "vitest"],
-  "categories": { "correctness": "error" },
-  "rules": {
-    "vitest/require-mock-type-parameters": "off"
-  },
-  "ignorePatterns": ["dist"]
-}

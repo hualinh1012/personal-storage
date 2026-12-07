@@ -22,9 +22,9 @@ _Avoid:_ "trash" or "bin" for the Deleted folder in UI text (the flag is named `
 
 ## Access
 
-**Allowlist**: the emails allowed to sign in (SSM `/family-drive/allowed_emails`, ADR 0003).
+**Allowlist**: the emails allowed to sign in (SSM `/shared-infra/apps/family-drive/allowed_emails`, ADR 0003, 0023).
 
-**Access level**: a person's set of **access flags** (SSM `/family-drive/access`, ADR 0010).
+**Access level**: a person's set of **access flags** (SSM `/shared-infra/apps/family-drive/access`, ADR 0010, 0023).
 Unlisted allowlisted people get read-only shared drive and nothing else.
 
 | Flag | Claim / session tag | Grants |

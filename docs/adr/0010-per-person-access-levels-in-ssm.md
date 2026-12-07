@@ -1,5 +1,7 @@
 # Per-person access levels live in SSM and are enforced by IAM session tags
 
+> Amended by [0023](0023-sign-in-moves-to-aws-shared-infra.md): sign-in, the allowlist, access levels and budgets now live in `aws-shared-infra` (SSM `/shared-infra/apps/family-drive/...`), in account `160767496912`.
+
 Supersedes [0006](0006-everyone-can-delete-versioning-is-the-safety-net.md). Amended by [0011](0011-delete-moves-to-a-deleted-folder.md), which adds the `trash` flag.
 
 Each person has two settings: write or read-only on the shared drive (`Global/`), and whether they have a personal folder. They live in SSM `/family-drive/access` next to the allowlist, as JSON keyed by email:
