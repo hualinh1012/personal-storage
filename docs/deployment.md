@@ -65,7 +65,7 @@ Set up by following the [setup guide](guides/setup-from-scratch.md). Values spec
 | Cognito domain | `shared-infra-160767496912.auth.ap-southeast-1.amazoncognito.com` (from `aws-shared-infra`) |
 | App client | `family-drive`, in the user pool `shared-infra`; callback origins in `aws-shared-infra` (`apps.family-drive.callback_origins`) |
 | Files bucket | `family-drive-files-160767496912` |
-| Custom domain | None yet: the defaults in `infra/foundation/main.tf` are empty until `drive.linhwas.dev` is switched to this account (#198). That needs its own ACM certificate in us-east-1 in this account. A value set only in SSM is reset on the next foundation run |
+| Custom domain | `drive.linhwas.dev` (#198). Certificate in us-east-1 in this account; DNS in the `linhwas.dev` hosted zone in this account (the domain is registered with Route 53 and points at this zone's name servers). The ACM validation CNAME stays in the zone so renewal keeps working. Set in `infra/foundation/main.tf`; a value set only in SSM is reset on the next foundation run |
 
 **Required controls on production** (#52, #92). These are what stops an unreviewed change reaching AWS.
 Keep them in place:
