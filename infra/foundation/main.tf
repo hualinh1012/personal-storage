@@ -80,7 +80,7 @@ variable "certificate_arn" {
 variable "hosted_zone_id" {
   description = "Route 53 hosted zone in this account that holds custom_domain."
   type        = string
-  default     = "Z06007791G2OBPZLMZITW"
+  default     = "Z08489582X2GYNRAAAEXZ"
 }
 
 provider "aws" {
