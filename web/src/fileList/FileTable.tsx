@@ -62,11 +62,17 @@ function openFile(store: OpenFileStore, row: Row, mode: "viewer" | "info") {
 export function FileTable({ headers: allHeaders, isLoading, rows }: FileTableProps) {
   const host = useContext(DriveHostContext);
   const openFiles = useOpenFileStore();
+  // A file's status from the features (an archived file not yet retrieved can't be opened).
+  const statusOf = (row: Row) => {
+    const name = fileNameOf(row)?.content.label;
+    if (!name || !host?.location || !host.fileStatus) return null;
+    return host.fileStatus(`${host.location.prefix}${host.location.path}${name}`);
+  };
   // The page's files, in order, for the viewer's position and its Download.
   useLayoutEffect(() => {
     openFiles.setFiles(
       rows.flatMap((r): ListedFile[] => {
-        if (!fileNameOf(r)) return [];
+        if (!fileNameOf(r) || statusOf(r)?.blocked) return [];
         const download = downloadOf(r)?.content.onClick;
         return [{ id: r.key, download }];
       }),
@@ -124,12 +130,24 @@ export function FileTable({ headers: allHeaders, isLoading, rows }: FileTablePro
               ))
             : rows.map((row) => {
                 const checked = !!checkboxOf(row)?.content.checked;
+                const status = statusOf(row);
                 const className = [row.active ? "file-table__row--active" : "", checked ? "file-table__row--selected" : ""].join(" ").trim() || undefined;
                 return (
                   <tr key={row.key} className={className} aria-selected={checkboxOf(row) ? checked : undefined} onClick={(e) => onRowClick(e, row)}>
                     {shownCells(row).map((cell) => (
                       <td key={cell.key}>
-                        {renderCell(cell === fileNameOf(row) ? withOpen(cell as ButtonCell, () => openFile(openFiles, row, "viewer")) : cell)}
+                        {cell === fileNameOf(row) ? (
+                          <>
+                            {renderCell(status?.blocked ? blockedCell(cell, status.blocked) : withOpen(cell, () => openFile(openFiles, row, "viewer")))}
+                            {status && (
+                              <span className={status.blocked ? "file-status file-status--blocked" : "file-status"} title={status.blocked}>
+                                {status.text}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          renderCell(cell)
+                        )}
                       </td>
                     ))}
                     {rowMenus && (
@@ -153,6 +171,11 @@ export function FileTable({ headers: allHeaders, isLoading, rows }: FileTablePro
 }
 
 const withOpen = (cell: ButtonCell, onClick: () => void): ButtonCell => ({ ...cell, content: { ...cell.content, onClick } });
+/** A file that can't be opened yet: its name, without the click. */
+const blockedCell = (cell: ButtonCell, reason: string): ButtonCell => ({
+  ...cell,
+  content: { ...cell.content, onClick: undefined, isDisabled: true, ariaLabel: `${cell.content.label ?? "File"}: ${reason}` },
+});
 
 /** The row's name, for its ⋮ button's label. */
 function nameOf(row: FileTableProps["rows"][number]): string {

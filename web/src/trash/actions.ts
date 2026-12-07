@@ -9,7 +9,7 @@
  *   and Empty Deleted, and nothing that writes (Upload, Create folder, Copy, Move).
  */
 import { defaultActionConfigs } from "@aws-amplify/ui-react-storage/browser";
-import { hideUnless } from "../locationPolicy";
+import { shownWhere } from "../locationPolicy";
 import { deletePermanently, moveToDeleted, restore, type Outcome, type TrashOps } from "./trash";
 
 export interface TrashDeps {
@@ -41,7 +41,7 @@ export function makeTrashActions(deps: TrashDeps) {
       ...defaultActionConfigs.delete,
       actionListItem: {
         ...defaultActionConfigs.delete.actionListItem,
-        hide: hideUnless("move"),
+        ...shownWhere("move"),
       },
       handler: ({ data }: HandlerInput) => run(moveToDeleted(data.key, deps.storage)),
     },
@@ -52,7 +52,7 @@ export function makeTrashActions(deps: TrashDeps) {
           icon: "folder" as const,
           label: "Restore",
           disable: noSelection,
-          hide: hideUnless("manageDeleted"),
+          ...shownWhere("manageDeleted"),
         },
         handler: ({ data }: HandlerInput) => run(restore(data.key, deps.storage, deps.canWriteTo)),
       },
@@ -62,7 +62,7 @@ export function makeTrashActions(deps: TrashDeps) {
           icon: "delete-file" as const,
           label: "Delete permanently",
           disable: noSelection,
-          hide: hideUnless("manageDeleted"),
+          ...shownWhere("manageDeleted"),
         },
         handler: ({ data }: HandlerInput) => run(deletePermanently(data.key, deps.storage)),
       },
@@ -74,7 +74,7 @@ export function makeTrashActions(deps: TrashDeps) {
           icon: "cancel" as const,
           label: "Empty Deleted",
           disable: () => false,
-          hide: hideUnless("manageDeleted"),
+          ...shownWhere("manageDeleted"),
         },
         handler: () => ({ result: Promise.resolve({ status: "COMPLETE" as const }) }),
       },

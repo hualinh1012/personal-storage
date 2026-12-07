@@ -13,13 +13,14 @@ import { DELETE_PERMANENTLY_ACTION, RESTORE_ACTION } from "./actions";
  * folders. Empty Deleted is its own screen: one run over the whole folder.
  */
 
-interface BatchCopy {
+export interface BatchCopy {
   action: string;
   title: string;
   hint: (count: number) => string;
   start: string;
   confirmTitle: string;
-  confirmMessage: (count: number) => string;
+  /** `items` are the selected files and folders (Storage Browser's items), for wording that depends on them. */
+  confirmMessage: (count: number, items: readonly unknown[]) => string;
   done: (counts: Record<string, number>) => string;
 }
 
@@ -28,6 +29,16 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** Failed items with the reason, since the tasks table only shows a status. */
 export function failureLines(tasks: Task[]): string[] {
   return hostFailureLines(tasks, (data) => (data as { key?: string }).key, "Failed.");
+}
+
+/** Items done with a note (left alone on purpose, e.g. already being retrieved), as "name: note" lines. */
+export function noteLines(tasks: Task[]): string[] {
+  return tasks
+    .filter((t) => t.status === "COMPLETE" && t.message)
+    .map((t) => {
+      const key = ((t.data as { key?: string }).key ?? "").replace(/\/$/, "");
+      return `${key.slice(key.lastIndexOf("/") + 1)}: ${t.message}`;
+    });
 }
 
 export const RESTORE_COPY: BatchCopy = {
@@ -50,7 +61,7 @@ export const DELETE_PERMANENTLY_COPY: BatchCopy = {
   done: (c) => `${plural(c.COMPLETE ?? 0, "item")} deleted permanently${c.FAILED ? `, ${c.FAILED} not deleted` : ""}.`,
 };
 
-function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, copy: BatchCopy) {
+export function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, copy: BatchCopy) {
   return function BatchView() {
     const selection = useView("Delete");
     // Delete's tasks already carry each selected file or folder.
@@ -69,7 +80,7 @@ function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, copy: B
           confirmationModal={{
             isOpen: confirming,
             title: copy.confirmTitle,
-            message: copy.confirmMessage(items.length),
+            message: copy.confirmMessage(items.length, items),
             confirmLabel: copy.start,
             cancelLabel: "Cancel",
           }}
@@ -93,7 +104,7 @@ function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, copy: B
               <div className="move-summary">
                 <p>{copy.done(state.statusCounts)}</p>
                 <ul>
-                  {failureLines(state.tasks).map((line) => (
+                  {[...failureLines(state.tasks), ...noteLines(state.tasks)].map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>

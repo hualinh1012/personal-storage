@@ -84,8 +84,24 @@ const seed: MemorySeed[] = [
   // Already in the Deleted folder (issue #24), as Delete leaves them.
   { key: "Deleted/Global/linh/old photo (deleted 2026-11-08 10-15-00 a1b2).jpg", size: 2_100_000, contentType: "image/jpeg" },
   { key: "Deleted/Global/Tết 2026/draft plan (deleted 2026-11-09 21-40-07 9xk3).md", contentType: "text/markdown", body: sampleMarkdown },
-  // In Deep Archive (#128): unreadable until retrieved. No location lists Archived/ yet (#127).
+  // In the Archived folder (ADR 0022), in Deep Archive: one in each state the list shows (#130).
   { key: "Archived/Global/linh/wedding video 2019.mp4", size: 850 * 1024 * 1024, contentType: "video/mp4", storageClass: "DEEP_ARCHIVE" },
+  {
+    key: "Archived/Global/linh/Tết 2019 photos.jpg",
+    size: 2_200_000,
+    contentType: "image/jpeg",
+    storageClass: "DEEP_ARCHIVE",
+    retrieval: { readyAt: new Date(Date.now() + 36 * 60 * 60 * 1000), expiresAt: new Date(Date.now() + 204 * 60 * 60 * 1000) },
+  },
+  {
+    key: "Archived/Global/linh/old notes.md",
+    contentType: "text/markdown",
+    body: sampleMarkdown,
+    storageClass: "DEEP_ARCHIVE",
+    lastModified: new Date("2025-03-01T08:00:00Z"),
+    retrieval: { readyAt: new Date(Date.now() - 24 * 60 * 60 * 1000), expiresAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000) },
+  },
+  { key: `Archived/${personalPrefix(MOCK_EMAIL)}2019 tax return.pdf`, size: 525_100, contentType: "application/pdf", body: samplePdf, storageClass: "DEEP_ARCHIVE" },
 ].map((s: MemorySeed) => ({
   lastModified: modified,
   ...(s.contentType === "image/jpeg" && s.body === undefined ? { body: samplePhoto } : {}),

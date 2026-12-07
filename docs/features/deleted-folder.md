@@ -115,9 +115,9 @@ Nobody can list or read `Deleted/` without `trash`, not even what they deleted t
 | UI | Source | Enforced by |
 |---|---|---|
 | Home lists `Deleted/` only with `trash` | `listDriveLocations()` (`web/src/locationPolicy.ts`) | `ListDeletedFolder`, `ManageDeletedObjects` |
-| `Deleted/` gets permissions `["delete", "get", "list"]` (no `write`), so Upload, Create folder, Copy, Move, Edit and the move-to-Deleted Delete are hidden there | `locationPolicy()` (kind `deleted`) | no write statement covers `Deleted/` except the two move-in ones |
+| `Deleted/` gets permissions `["get", "list"]` and capability `trash` only, so Upload and Create folder are hidden and the ⋮ menu shows only actions whose `shownWhere(...)` is met there (Download, Restore, Delete permanently, Empty Deleted) | `locationPolicy()` (kind `deleted`) | no write statement covers `Deleted/` except the two move-in ones |
 | Delete (move) shown where the location has `write` and `delete` | `makeTrashActions().delete.actionListItem.hide` | the write statements |
-| Restore, Delete permanently, Empty Deleted shown only where the location has `delete` but not `write` (i.e. `Deleted/`) | `hideUnless("manageDeleted")` from `web/src/locationPolicy.ts` | `ManageDeletedObjects`, `ListDeletedFolder` |
+| Restore, Delete permanently, Empty Deleted shown only where the open folder has `manageDeleted` (i.e. `Deleted/`) | `shownWhere("manageDeleted")` from `web/src/locationPolicy.ts`, checked by the ⋮ menu | `ManageDeletedObjects`, `ListDeletedFolder` |
 | Restore refuses targets the person can't write, with a reason | `canWriteAt()`, `cantWriteMessage()` | the write statements |
 | Delete permanently refuses keys outside `Deleted/` | `deletePermanently()` | no `DeleteObjectVersion` outside `Deleted/*` |
 | The retention note only in `Deleted/`'s list | `note` in `web/src/trash/feature.ts` (`policy.kind === "deleted"`) | (display only) |

@@ -172,6 +172,102 @@ data "aws_iam_policy_document" "authenticated" {
     }
   }
 
+  # Archived folder (ADR 0022, issue #127): Archive copies a file to
+  # Archived/<its original path> in Deep Archive and deletes the original.
+  # Archived/Global/ is readable by everyone who reads Global/; writers there
+  # archive into it, retrieve (RestoreObject) and unarchive (copy back, then
+  # remove every version of the archived key). Nobody lists Archived/ itself:
+  # the app draws its top level, so no one sees others' personal emails.
+  statement {
+    sid       = "ListArchivedSharedFolder"
+    actions   = ["s3:ListBucket"]
+    resources = [data.aws_s3_bucket.files.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["Archived/Global/", "Archived/Global/*"]
+    }
+  }
+
+  statement {
+    sid       = "ReadArchivedSharedObjects"
+    actions   = ["s3:GetObject"]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
+  }
+
+  statement {
+    sid       = "ListArchivedSharedVersions"
+    actions   = ["s3:ListBucketVersions"]
+    resources = [data.aws_s3_bucket.files.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["Archived/Global/", "Archived/Global/*"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/global_access"
+      values   = ["write"]
+    }
+  }
+
+  statement {
+    sid = "ManageArchivedSharedObjects"
+    actions = [
+      "s3:PutObject",
+      "s3:RestoreObject",
+      "s3:DeleteObject",
+      "s3:DeleteObjectVersion",
+    ]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/global_access"
+      values   = ["write"]
+    }
+  }
+
+  # The owner's own archived part, with the personal folder's `personal` tag.
+  statement {
+    sid       = "ListOwnArchivedFolder"
+    actions   = ["s3:ListBucket", "s3:ListBucketVersions"]
+    resources = [data.aws_s3_bucket.files.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["Archived/Personal/$${aws:PrincipalTag/email}/", "Archived/Personal/$${aws:PrincipalTag/email}/*"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/personal"
+      values   = ["yes"]
+    }
+  }
+
+  statement {
+    sid = "ManageOwnArchivedObjects"
+    actions = [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:RestoreObject",
+      "s3:DeleteObject",
+      "s3:DeleteObjectVersion",
+    ]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Personal/$${aws:PrincipalTag/email}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/personal"
+      values   = ["yes"]
+    }
+  }
+
   # Only people whose `trash` tag is "yes" see Deleted/: they restore, delete
   # permanently (every version) and empty it. That includes files deleted from
   # other people's personal folders (accepted by the owner).

@@ -64,7 +64,7 @@ ordinary upload can. From `aws_iam_role_policy.authenticated` in `infra/identity
 
 | UI | Source | Enforced by |
 |---|---|---|
-| Action hidden, and **+ New** disabled, without `write` on the location | `googleImportActionConfig.hide` (`hideUnless("write")`), `locationPolicy().write` in `web/src/driveHost/DriveView.tsx`, both from `web/src/locationPolicy.ts` | the write statements above |
+| Action hidden, and **+ New** disabled, without `write` on the location | `googleImportActionConfig` (`shownWhere("write")`), `locationPolicy().write` in `web/src/driveHost/DriveView.tsx`, both from `web/src/locationPolicy.ts` | the write statements above |
 | Destination is always the open folder | the open location from `useDriveHost()` (`makeGoogleImportView`) | the same; a forged key outside the allowed prefixes gets `AccessDenied` |
 
 ### Google side

@@ -198,6 +198,10 @@ table.file-table th, table.file-table td { display: table-cell; }
 .file-table__button.icon-button { width: 40px; gap: 0; color: var(--md-on-surface-variant); }
 .file-table__text { display: inline-flex; align-items: center; gap: 0.75rem; overflow-wrap: anywhere; }
 .file-icon { font-size: 24px; flex: none; }
+/* An archived file's status next to its name (the Archived folder, #130). */
+.file-status { display: inline-block; margin-left: 0.75rem; padding: 0.1rem 0.5rem; border-radius: var(--md-shape-full); background: var(--md-surface-container); color: var(--md-on-surface-variant); font-size: 0.75rem; font-weight: 500; white-space: nowrap; vertical-align: middle; }
+.file-status--blocked { background: var(--md-surface-container-high); }
+.file-table__button:disabled { cursor: default; color: var(--md-on-surface-variant); }
 /* Folders stand apart from files (whose plain icon is grey): a folder yellow. */
 .file-icon--folder { color: #e8a600; }
 .file-icon--image, .file-icon--video, .file-icon--pdf { color: #d93025; }

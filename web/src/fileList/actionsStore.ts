@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { hiddenHere, type Capabilities, type Capability } from "../locationPolicy";
 
 /** Storage Browser's ActionsList item (@aws-amplify/ui-react-storage 3.18.4). */
 export interface ActionItem {
@@ -26,13 +27,16 @@ export interface ActionsStore {
   subscribe(listener: () => void): () => void;
   /** Actions on the folder, not the selection ("+ New"'s: Upload, Create folder, Import), left out of selection menus. */
   folderActions: ReadonlySet<string>;
+  /** The capability each of our actions needs at the open folder (`shownWhere`), by action type. */
+  needs: Readonly<Record<string, Capability>>;
 }
 
-export function createActionsStore(folderActions: Iterable<string> = []): ActionsStore {
+export function createActionsStore(folderActions: Iterable<string> = [], needs: Record<string, Capability> = {}): ActionsStore {
   let state: ActionsState = { items: [] };
   const listeners = new Set<() => void>();
   return {
     folderActions: new Set(folderActions),
+    needs,
     get: () => state,
     set: (next) => {
       state = next;
@@ -66,4 +70,16 @@ export function visibleActions(state: ActionsState): ActionItem[] {
 /** The actions on a selection (the toolbar, a row's ⋮): visible, not folder actions. */
 export function selectionActions(state: ActionsState, folderActions: ReadonlySet<string>): ActionItem[] {
   return visibleActions(state).filter((i) => !folderActions.has(i.actionType));
+}
+
+/**
+ * Storage Browser's items with ours hidden where the open folder's policy lacks
+ * what they need: its own `hide` sees only the location's permission strings,
+ * which can't tell the Archived folder from the others (issue #127).
+ */
+export function withPolicy(state: ActionsState, needs: Readonly<Record<string, Capability>>, policy: Capabilities | undefined): ActionsState {
+  return {
+    ...state,
+    items: state.items.map((i) => (hiddenHere(needs[i.actionType], policy) ? { ...i, isHidden: true } : i)),
+  };
 }
