@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { archive, archivedKey, retrieve, unarchivedKey, type ArchiveOps } from "../src/archive/archive";
-import { ARCHIVE_COPY, RETRIEVE_COPY } from "../src/archive/ArchiveViews";
+import { archive, archivedKey, retrieve, unarchive, unarchivedKey, type ArchiveOps } from "../src/archive/archive";
+import { ARCHIVE_COPY, mayChargeEarlyDeletion, RETRIEVE_COPY, UNARCHIVE_COPY } from "../src/archive/ArchiveViews";
+import { canWriteAt } from "../src/locationPolicy";
 import { noteLines } from "../src/trash/TrashViews";
 import { memoryDriveStorage, type MemoryDriveStorage } from "../src/storage/memoryStorage";
 
@@ -22,6 +23,8 @@ function fakeOps(memory: MemoryDriveStorage, fail: Partial<Record<keyof ArchiveO
     listKeys: guarded("listKeys", memory.listKeys),
     archiveStatus: guarded("archiveStatus", memory.archiveStatus),
     retrieve: guarded("retrieve", memory.retrieve),
+    listVersions: guarded("listVersions", memory.listVersions),
+    removeVersion: guarded("removeVersion", memory.removeVersion),
   } satisfies ArchiveOps;
   return { ops, calls };
 }
@@ -105,7 +108,7 @@ describe("archive (#129)", () => {
 
 describe("Archive's wording", () => {
   it("warns about retrieval time and the 180-day minimum before it starts", () => {
-    expect(ARCHIVE_COPY.confirmMessage(2)).toBe(
+    expect(ARCHIVE_COPY.confirmMessage(2, [])).toBe(
       "Archive 2 items? Archived files take up to 48 hours to retrieve, and are billed for at least 180 days.",
     );
     expect(ARCHIVE_COPY.done({ COMPLETE: 1, FAILED: 1 })).toBe("1 item archived, 1 not archived.");
@@ -166,7 +169,7 @@ describe("retrieve (#131)", () => {
   });
 
   it("confirms first, since retrieval costs money, and lists the skipped files after", () => {
-    expect(RETRIEVE_COPY.confirmMessage(3)).toBe(
+    expect(RETRIEVE_COPY.confirmMessage(3, [])).toBe(
       "Retrieve 3 items? They'll be ready to download in up to 48 hours and stay available for 7 days.",
     );
     const tasks = [
@@ -175,5 +178,96 @@ describe("retrieve (#131)", () => {
       { data: { key: "Archived/Global/c.jpg" }, status: "FAILED", message: "denied" },
     ];
     expect(noteLines(tasks)).toEqual(["a.jpg: Already being retrieved."]);
+  });
+});
+
+describe("unarchive (#132)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  let now = new Date("2026-12-07T00:00:00Z");
+  const ready = { readyAt: new Date(now.getTime() - DAY), expiresAt: new Date(now.getTime() + 6 * DAY) };
+  const drive = () =>
+    memoryDriveStorage(
+      [
+        { key: "Archived/Global/a.jpg", body: "a", storageClass: "DEEP_ARCHIVE", retrieval: ready },
+        { key: "Archived/Global/b.jpg", body: "b", storageClass: "DEEP_ARCHIVE" },
+        { key: "Archived/Global/trip/c.jpg", body: "c", storageClass: "DEEP_ARCHIVE", retrieval: ready },
+        { key: "Archived/Global/trip/d.jpg", body: "d", storageClass: "DEEP_ARCHIVE", retrieval: ready },
+        { key: "Archived/Personal/mom@x.com/e.jpg", body: "e", storageClass: "DEEP_ARCHIVE", retrieval: ready },
+        { key: "Global/taken.jpg", body: "t" },
+        { key: "Archived/Global/taken.jpg", body: "t2", storageClass: "DEEP_ARCHIVE", retrieval: ready },
+      ],
+      { now: () => now },
+    );
+  const writer = canWriteAt({ globalWrite: true, personal: true, trash: false }, "me@x.com");
+
+  it("copies a retrieved file back, in STANDARD, then removes every version of the archived key", async () => {
+    const memory = drive();
+    const { ops, calls } = fakeOps(memory);
+    expect(await unarchive("Archived/Global/a.jpg", ops, writer)).toEqual({ status: "COMPLETE" });
+    expect(calls.indexOf('copy ["Archived/Global/a.jpg","Global/a.jpg"]')).toBeLessThan(calls.findIndex((c) => c.startsWith("removeVersion")));
+    expect((await memory.archiveStatus("Global/a.jpg")).storageClass).toBe("STANDARD");
+    expect((await memory.listVersions("Archived/Global/a.jpg")).filter((v) => v.key === "Archived/Global/a.jpg")).toEqual([]);
+  });
+
+  it("refuses a file that isn't retrieved yet", async () => {
+    const memory = drive();
+    const { ops, calls } = fakeOps(memory);
+    expect(await unarchive("Archived/Global/b.jpg", ops, writer)).toEqual({ status: "FAILED", message: "Retrieve it first (up to 48 hours)." });
+    expect(calls.some((c) => c.startsWith("copy"))).toBe(false);
+  });
+
+  it("never overwrites a file at the original place", async () => {
+    const memory = drive();
+    const { ops } = fakeOps(memory);
+    expect(await unarchive("Archived/Global/taken.jpg", ops, writer)).toEqual({
+      status: "FAILED",
+      message: "A file with this name is already at Global/taken.jpg.",
+    });
+    expect(new TextDecoder().decode(await memory.read("Global/taken.jpg"))).toBe("t");
+  });
+
+  it("refuses where the person can't write, with the same reasons Restore gives", async () => {
+    const memory = drive();
+    const { ops } = fakeOps(memory);
+    const reader = canWriteAt({ globalWrite: false, personal: true, trash: false }, "me@x.com");
+    expect(await unarchive("Archived/Global/a.jpg", ops, reader)).toEqual({
+      status: "FAILED",
+      message: "You can't add files to the shared drive, so you can't restore it there.",
+    });
+    expect(await unarchive("Archived/Personal/mom@x.com/e.jpg", ops, writer)).toEqual({
+      status: "FAILED",
+      message: "It was in mom@x.com's personal folder, which only they can write to.",
+    });
+  });
+
+  it("unarchives every file under a folder, with a summary of what wasn't", async () => {
+    const memory = drive();
+    const { ops } = fakeOps(memory);
+    expect(await unarchive("Archived/Global/trip/", ops, writer)).toEqual({ status: "COMPLETE" });
+    expect(await memory.listKeys("Global/trip/")).toEqual(["Global/trip/c.jpg", "Global/trip/d.jpg"]);
+    expect(await memory.listKeys("Archived/Global/trip/")).toEqual([]);
+    const partly = await unarchive("Archived/Global/", ops, writer);
+    expect(partly.status).toBe("FAILED");
+    expect(partly.message).toMatch(/^2 of 3 files weren't unarchived\. b\.jpg: Retrieve it first/);
+  });
+
+  it("says the file is in both places when the archived copy can't be removed", async () => {
+    const memory = drive();
+    const { ops } = fakeOps(memory, { removeVersion: () => true });
+    expect(await unarchive("Archived/Global/a.jpg", ops, writer)).toEqual({
+      status: "FAILED",
+      message: "Unarchived, but couldn't be removed from Archived (removeVersion denied), so it's in both places.",
+    });
+  });
+
+  it("warns about the early-deletion charge only when a copy may be younger than 180 days", () => {
+    now = new Date("2026-12-07T00:00:00Z");
+    const old = { type: "FILE", lastModified: new Date(now.getTime() - 200 * DAY) };
+    const young = { type: "FILE", lastModified: new Date(now.getTime() - 10 * DAY) };
+    expect(mayChargeEarlyDeletion([old], now)).toBe(false);
+    expect(mayChargeEarlyDeletion([old, young], now)).toBe(true);
+    expect(mayChargeEarlyDeletion([{ type: "FOLDER" }], now)).toBe(true);
+    expect(UNARCHIVE_COPY.confirmMessage(1, [{ type: "FOLDER" }])).toMatch(/early-deletion charge/);
+    expect(UNARCHIVE_COPY.done({ COMPLETE: 2, FAILED: 1 })).toBe("2 items unarchived, 1 not.");
   });
 });

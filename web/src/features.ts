@@ -39,7 +39,7 @@ export function driveFeatures({ email, access, storage, googleImport, deletedRet
     moveFeature(storage),
     googleImportFeature(googleImport),
     editFeature(storage),
-    archiveFeature({ storage }),
+    archiveFeature({ storage, canWriteTo: canWriteAt(access, email) }),
     trashFeature({ storage, canWriteTo: canWriteAt(access, email) }, deletedRetentionDays),
   ];
 }

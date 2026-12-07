@@ -64,7 +64,7 @@ describe("archiveFeature in Archived/", () => {
     { key: "Archived/Global/a.mp4", body: "a", storageClass: "DEEP_ARCHIVE" },
     { key: "Archived/Global/b.md", body: "b", storageClass: "DEEP_ARCHIVE", retrieval: { readyAt: new Date(0), expiresAt: new Date(Date.now() + 86_400_000) } },
   ]);
-  const feature = archiveFeature({ storage: memory });
+  const feature = archiveFeature({ storage: memory, canWriteTo: () => true });
   const listed = () => feature.wrapList!(async () => ({ items: [] }))({ config: {}, prefix: "Archived/Global/" });
 
   it("gives files a status, and none outside Archived/", async () => {

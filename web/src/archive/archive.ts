@@ -9,13 +9,19 @@
  * - Retrieve (issue #131) asks S3 for a readable copy for 7 days, Bulk tier.
  *   Files already being retrieved, or already available, are skipped with a
  *   note: a second request would change nothing (or only extend the copy).
+ * - Unarchive (issue #132) copies a retrieved file back to its original key,
+ *   never over an existing file and only where the person can write, then
+ *   removes every version of the archived key.
  */
 import { ARCHIVED_PREFIX } from "../locationPolicy";
 import { reason, type DriveStorage, type RetrieveOptions } from "../storage/driveStorage";
-import { eachFile, type Outcome } from "../trash/trash";
+import { cantWriteMessage, eachFile, purge, type Outcome } from "../trash/trash";
 
 /** The storage operations the Archived folder needs (the drive-storage seam, src/storage). */
-export type ArchiveOps = Pick<DriveStorage, "exists" | "copy" | "remove" | "listKeys" | "archiveStatus" | "retrieve">;
+export type ArchiveOps = Pick<
+  DriveStorage,
+  "exists" | "copy" | "remove" | "listKeys" | "archiveStatus" | "retrieve" | "listVersions" | "removeVersion"
+>;
 
 /** Bulk: up to about 48 hours, the cheapest tier (ADR 0022); the copy stays readable for 7 days. */
 export const RETRIEVAL: RetrieveOptions = { days: 7, tier: "Bulk" };
@@ -64,6 +70,48 @@ export function retrieve(key: string, ops: Pick<ArchiveOps, "listKeys" | "archiv
     // Folders have nothing to retrieve.
     async () => {},
     "retrieved",
+  );
+}
+
+/** The message for a file that can't be read yet. */
+export const NOT_RETRIEVED = "Retrieve it first (up to 48 hours).";
+
+/**
+ * Unarchive: puts a retrieved file (or every file in a folder) back at its
+ * original key. `canWriteTo` says whether the person may write there; IAM
+ * decides anyway, this just gives a clear message instead of AccessDenied.
+ */
+export function unarchive(key: string, ops: ArchiveOps, canWriteTo: (key: string) => boolean): Promise<Outcome> {
+  return eachFile(
+    key,
+    ops,
+    async (file) => {
+      const original = unarchivedKey(file);
+      if (!original) return failed("Its original place is unknown.");
+      if (!canWriteTo(original)) return failed(cantWriteMessage(original));
+      try {
+        const status = await ops.archiveStatus(file);
+        const archived = status.storageClass === "DEEP_ARCHIVE" || status.storageClass === "GLACIER";
+        if (archived && status.retrieval?.state !== "ready") return failed(NOT_RETRIEVED);
+        if (await ops.exists(original)) return failed(`A file with this name is already at ${original}.`);
+      } catch (error) {
+        return failed(`Couldn't check it (${reason(error)}). Nothing was unarchived.`);
+      }
+      try {
+        // Lands in STANDARD; the Intelligent-Tiering rule picks it up (ADR 0013).
+        await ops.copy(file, original);
+      } catch (error) {
+        return failed(`Couldn't unarchive it (${reason(error)}). It's still in Archived.`);
+      }
+      try {
+        await purge(file, ops);
+      } catch (error) {
+        return failed(`Unarchived, but couldn't be removed from Archived (${reason(error)}), so it's in both places.`);
+      }
+      return COMPLETE;
+    },
+    (placeholder) => purge(placeholder, ops),
+    "unarchived",
   );
 }
 

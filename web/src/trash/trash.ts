@@ -94,8 +94,8 @@ export function moveToDeleted(key: string, ops: TrashOps, clock: Clock = systemC
   );
 }
 
-/** Every version of one key (exact) or of everything under a folder prefix. */
-async function purge(key: string, ops: TrashOps): Promise<void> {
+/** Every version of one key (exact) or of everything under a folder prefix (Unarchive uses it too). */
+export async function purge(key: string, ops: Pick<TrashOps, "listVersions" | "removeVersion">): Promise<void> {
   const versions = (await ops.listVersions(key)).filter((v) => (isFolder(key) ? v.key.startsWith(key) : v.key === key));
   for (const version of versions) await ops.removeVersion(version);
 }
@@ -146,7 +146,8 @@ export function restore(key: string, ops: TrashOps, canWriteTo: (key: string) =>
   );
 }
 
-function cantWriteMessage(original: string): string {
+/** Why the person can't put a file back at `original` (Restore, Unarchive). */
+export function cantWriteMessage(original: string): string {
   const personal = /^Personal\/([^/]+)\//.exec(original);
   if (personal) return `It was in ${personal[1]}'s personal folder, which only they can write to.`;
   return `You can't add files to the shared drive, so you can't restore it there.`;

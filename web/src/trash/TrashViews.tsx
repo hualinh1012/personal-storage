@@ -19,7 +19,8 @@ export interface BatchCopy {
   hint: (count: number) => string;
   start: string;
   confirmTitle: string;
-  confirmMessage: (count: number) => string;
+  /** `items` are the selected files and folders (Storage Browser's items), for wording that depends on them. */
+  confirmMessage: (count: number, items: readonly unknown[]) => string;
   done: (counts: Record<string, number>) => string;
 }
 
@@ -79,7 +80,7 @@ export function makeBatchView({ DeleteView, useView, useAction }: BrowserParts, 
           confirmationModal={{
             isOpen: confirming,
             title: copy.confirmTitle,
-            message: copy.confirmMessage(items.length),
+            message: copy.confirmMessage(items.length, items),
             confirmLabel: copy.start,
             cancelLabel: "Cancel",
           }}
