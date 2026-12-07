@@ -313,7 +313,7 @@ anyone can sign in there.
 
 **`aws-shared-infra` must be applied before the app stack plans** (the data sources fail otherwise).
 Destroying its root stack gives the user pool, app client and identity pool new IDs (the Cognito
-domain `shared-infra-<account>` stays): re-run Family Drive's deploy afterwards so the role's trust
+domain `auth.linhwas.dev` keeps its name): re-run Family Drive's deploy afterwards so the role's trust
 and `config.json` follow ([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)).
 
 ### Pipelines

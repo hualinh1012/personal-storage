@@ -38,13 +38,22 @@ locals {
   app_client_index = index(data.aws_cognito_user_pool_clients.shared.client_names, var.project)
   app_client_id    = data.aws_cognito_user_pool_clients.shared.client_ids[local.app_client_index]
 
-  cognito_domain = "${data.aws_cognito_user_pool.shared.domain}.auth.${var.region}.amazoncognito.com"
+  # The shared pool's custom domain (auth.linhwas.dev, aws-shared-infra custom_domain.tf), not
+  # its amazoncognito.com prefix domain. config.json and the CSP both take it from here.
+  cognito_domain = data.aws_cognito_user_pool.shared.custom_domain
 }
 
-# Read for its callback URLs only (check below).
+# Read for its callback URLs (check below); the precondition guards cognito_domain.
 data "aws_cognito_user_pool_client" "app" {
   user_pool_id = data.aws_cognito_user_pool.shared.id
   client_id    = local.app_client_id
+
+  lifecycle {
+    precondition {
+      condition     = local.cognito_domain != null && local.cognito_domain != ""
+      error_message = "The shared user pool \"${var.shared_project}\" has no custom sign-in domain. Apply aws-shared-infra (custom_domain.tf) first."
+    }
+  }
 }
 
 data "aws_cognito_identity_pool" "shared" {

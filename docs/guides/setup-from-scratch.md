@@ -375,8 +375,11 @@ deploys nothing: each deploy is a **Run workflow** like this one. `ci/apply-app.
 
 **Check:** the log ends with the Terraform outputs. Note two:
 - `app_url`: your site, `https://<id>.cloudfront.net`;
-- `cognito_domain`: `shared-infra-<account-id>.auth.ap-southeast-1.amazoncognito.com` (the shared stack's,
-  fixed per account, [ADR 0005](../adr/0005-fixed-cognito-domain.md)).
+- `cognito_domain`: `auth.linhwas.dev` (the shared user pool's custom domain, `aws-shared-infra`'s
+  `auth_domain`; its name survives rebuilds, [ADR 0005](../adr/0005-fixed-cognito-domain.md)).
+
+`The shared user pool "shared-infra" has no custom sign-in domain` means `aws-shared-infra` was applied
+before it had `custom_domain.tf`: apply it again.
 
 The first plan also **warns** `Sign-in won't work at https://<id>.cloudfront.net: add it to apps.family-drive.callback_origins`:
 expected, step 7.4 fixes it.
@@ -414,7 +417,7 @@ fails with `Error 400: redirect_uri_mismatch`. This is `aws-shared-infra`'s READ
 2. Under **Authorized redirect URIs**, it must list exactly (from `cognito_domain`):
 
    ```
-   https://shared-infra-<account-id>.auth.ap-southeast-1.amazoncognito.com/oauth2/idpresponse
+   https://auth.linhwas.dev/oauth2/idpresponse
    ```
 
    It starts with `https://`, has no trailing slash, and is the Cognito domain, not the CloudFront URL.
@@ -423,11 +426,10 @@ fails with `Error 400: redirect_uri_mismatch`. This is `aws-shared-infra`'s READ
 To double-check the domain:
 
 ```bash
-aws cognito-idp describe-user-pool --region ap-southeast-1 --user-pool-id $(aws cognito-idp list-user-pools --region ap-southeast-1 --max-results 10 --query "UserPools[?Name=='shared-infra'].Id | [0]" --output text) --query UserPool.Domain --output text
+aws cognito-idp describe-user-pool --region ap-southeast-1 --user-pool-id $(aws cognito-idp list-user-pools --region ap-southeast-1 --max-results 10 --query "UserPools[?Name=='shared-infra'].Id | [0]" --output text) --query UserPool.CustomDomain --output text
 ```
 
-It prints the prefix; append `.auth.ap-southeast-1.amazoncognito.com`. Because the domain is fixed, this
-URI keeps working when either stack is rebuilt.
+It prints `auth.linhwas.dev`. Because the name is fixed, this URI keeps working when either stack is rebuilt.
 
 ## Step 9. First sign-in check
 
