@@ -31,7 +31,7 @@ flowchart LR
     end
 
     subgraph Foundation["Foundation stack: infra/foundation/ (retained)"]
-        FB[("S3 family-drive-files-ACCOUNT<br/>Global/ Personal/ Deleted/")]
+        FB[("S3 family-drive-files-ACCOUNT<br/>Global/ Personal/ Archived/ Deleted/")]
         SB[("S3 family-drive-tfstate-ACCOUNT")]
         SSM["SSM /family-drive/*"]
     end
@@ -90,6 +90,7 @@ account (`160767496912`). Family Drive only finds them by name and keeps its own
 | Pager with folder totals | `web/src/pagination/` | web | [global-drive.md](../features/global-drive.md) |
 | Move | `web/src/move/` | web | [global-drive.md](../features/global-drive.md) |
 | Delete → `Deleted/`, Restore, Delete permanently, Empty | `web/src/trash/` | web | [deleted-folder.md](../features/deleted-folder.md) |
+| Archive → `Archived/` (Deep Archive), Retrieve, Unarchive, status per file, the synthesized `Archived/` top level | `web/src/archive/` | web | [archived-folder.md](../features/archived-folder.md) |
 | Edit `.txt` files | `web/src/edit/` | web | [global-drive.md](../features/global-drive.md) |
 | File preview | `web/src/preview/` | web | [file-preview.md](../features/file-preview.md) |
 | Import from Google Drive | `web/src/googleImport/` | web | [google-import.md](../features/google-import.md) |
@@ -160,6 +161,7 @@ sequenceDiagram
 | Preview, including the PDF fetch | [file-preview.md §4](../features/file-preview.md#4-flows) |
 | Personal folder access and denial | [personal-folders.md §4](../features/personal-folders.md#4-flows) |
 | Delete, Restore, Delete permanently, Empty, auto-empty | [deleted-folder.md §4](../features/deleted-folder.md#4-flows) |
+| Archive, Retrieve, Unarchive | [archived-folder.md §4](../features/archived-folder.md#4-flows) |
 | Google Drive import (choose, copy, cancel) | [google-import.md §4](../features/google-import.md#4-flows) |
 | Changing storage rules, recovering a version | [storage-and-retention.md §4](../features/storage-and-retention.md#4-flows) |
 | Config into the SPA, deployment | §4 and §5 below |
@@ -205,6 +207,10 @@ flowchart TB
 - **Personal folders** are keyed by the `email` tag ([ADR 0009](../adr/0009-personal-folders-keyed-by-email.md)).
 - **Deleted folder:** writers may write into their part of `Deleted/`; only `trash` reads or purges it
   ([ADR 0011](../adr/0011-delete-moves-to-a-deleted-folder.md)).
+- **Archived folder:** everyone reads `Archived/Global/` and their own `Archived/Personal/<email>/`;
+  writers archive into, retrieve (`s3:RestoreObject`) and unarchive from the parts they can write.
+  Nobody may list `Archived/` itself (it would reveal everyone's email), so the app draws that level
+  ([ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md)).
 - **Transport and hosting:** HTTPS everywhere; the foundation buckets deny non-TLS requests; the web
   bucket is private behind CloudFront OAC; CloudFront adds the security headers, a Content Security
   Policy with exact hosts (report-only until `csp_enforce`, #55) and a `Permissions-Policy`.
@@ -225,6 +231,9 @@ flowchart TB
 family-drive-files-<account>/
 ├── Global/<folders>/<name>                         shared drive
 ├── Personal/<email lower-case>/<folders>/<name>    one per person with "personal"
+├── Archived/                                       Deep Archive, same paths as the originals
+│   ├── Global/<folders>/<name>
+│   └── Personal/<email>/<folders>/<name>
 └── Deleted/
     ├── Global/<folders>/<name> (deleted <stamp> <tag>).<ext>
     └── Personal/<email>/<folders>/<name> (deleted <stamp> <tag>).<ext>

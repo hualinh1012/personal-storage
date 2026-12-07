@@ -18,8 +18,9 @@ Family members see none of this directly. What they experience:
 - **Deleted means gone after about 31 days.** S3 removes files from `Deleted/` with every version.
 - **Old files get cheaper by themselves.** Files nobody opens move to cheaper tiers, and come back
   to the normal tier the moment someone opens them, with no wait and no retrieval fee.
-- **Every file is always instantly readable.** Nothing is archived where a download, preview, Move
-  or Delete would have to wait for a restore.
+- **Every file outside `Archived/` is always instantly readable.** Only files someone chose to
+  Archive sit in Deep Archive, and they need a Retrieve (up to 48 hours) before they can be opened
+  ([archived-folder.md](archived-folder.md)).
 
 ## 2. S3 layout
 
@@ -40,7 +41,8 @@ The rest of this doc is about the files bucket unless it says otherwise.
 | `Global/` | The shared drive | [global-drive.md](global-drive.md) |
 | `Personal/<email>/` | Each person's private folder (email in lower case) | [personal-folders.md](personal-folders.md) |
 | `Deleted/Global/…`, `Deleted/Personal/<email>/…` | Files moved there by Delete, with a stamped name | [deleted-folder.md](deleted-folder.md) |
-| anything else | Not reachable from the app (IAM allows only the three prefixes) | |
+| `Archived/Global/…`, `Archived/Personal/<email>/…` | Files moved there by Archive, at their original path, in Deep Archive | [archived-folder.md](archived-folder.md) |
+| anything else | Not reachable from the app (IAM allows only the four prefixes) | |
 
 Folders are prefixes; an empty folder is a zero-byte key ending in `/`.
 
@@ -64,6 +66,7 @@ From `aws_s3_bucket_lifecycle_configuration.files` (`infra/foundation/files.tf`)
 | `remove-deleted-folder-delete-markers` | `Deleted/` | Remove expired delete markers | Leaves nothing behind once a file is gone; S3 won't combine this with `days` in one rule |
 | `intelligent-tiering-global` | `Global/` | Current versions transition to `INTELLIGENT_TIERING` at **day 0** | Cheaper storage for rarely opened files ([ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md)) |
 | `intelligent-tiering-personal` | `Personal/` | Same | Same |
+| `deep-archive-archived-folder` | `Archived/` | Current versions transition to `DEEP_ARCHIVE` at **day 0** | Backstop: Archive already copies with `DEEP_ARCHIVE`; anything landing there in another class follows ([ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md)) |
 | `abort-incomplete-multipart-uploads` | whole bucket | Abort uploads not completed within **7 days** | Cleans up parts from cancelled or abandoned uploads and Google imports |
 
 The same rules as `aws s3api get-bucket-lifecycle-configuration` returns them (shape, abridged):
@@ -81,6 +84,8 @@ The same rules as `aws s3api get-bucket-lifecycle-configuration` returns them (s
       "Transitions": [{ "Days": 0, "StorageClass": "INTELLIGENT_TIERING" }] },
     { "ID": "intelligent-tiering-personal", "Status": "Enabled", "Filter": { "Prefix": "Personal/" },
       "Transitions": [{ "Days": 0, "StorageClass": "INTELLIGENT_TIERING" }] },
+    { "ID": "deep-archive-archived-folder", "Status": "Enabled", "Filter": { "Prefix": "Archived/" },
+      "Transitions": [{ "Days": 0, "StorageClass": "DEEP_ARCHIVE" }] },
     { "ID": "abort-incomplete-multipart-uploads", "Status": "Enabled", "Filter": {},
       "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 } }
   ]
@@ -95,13 +100,16 @@ The same rules as `aws s3api get-bucket-lifecycle-configuration` returns them (s
 | `Global/`, `Personal/` objects < 128 KB | `STANDARD` | S3 lifecycle doesn't transition objects under 128 KB by default |
 | Noncurrent versions | the class they had | Transitions only apply to current versions |
 | `Deleted/` | `STANDARD` | No transition: files there are gone before Intelligent-Tiering would save money |
+| `Archived/` | `DEEP_ARCHIVE` | Archive copies with that class; the day-0 rule is the backstop. A Retrieve adds a temporary readable copy for 7 days, the object stays `DEEP_ARCHIVE` |
+| Unarchived files | `STANDARD`, then `INTELLIGENT_TIERING` | Copied back to `Global/` or `Personal/`, where the day-0 rules pick them up |
 
 **Intelligent-Tiering tiers in use:** Frequent Access (new and recently read), Infrequent Access
 (after 30 days without a read), Archive Instant Access (after 90 days). All three serve a `GET`
 immediately; a read moves the object back to Frequent Access. **The optional Archive Access and
 Deep Archive Access tiers are off**, because there is no `aws_s3_bucket_intelligent_tiering_configuration`.
-Never add one, and never use a Glacier class: archived objects make downloads, previews, Move and
-Delete fail with `InvalidObjectState` until restored, and the app has no restore flow.
+Never add one, and never use a Glacier class outside `Archived/`: archived objects make downloads,
+previews, Move and Delete fail with `InvalidObjectState` until restored, and only the Archived
+folder has a Retrieve flow ([ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md)).
 
 ### Lifetime of a file
 
@@ -114,6 +122,8 @@ overwrite / Edit ──► old version noncurrent ──30 days──► gone
 Delete in the app ──► copy in Deleted/ (STANDARD) + delete marker at the original
                        ├─ original's last version noncurrent ──30 days──► gone
                        └─ Deleted/ copy ──30 days──► delete marker ──1 day──► gone, marker removed
+Archive ──► copy in Archived/ (DEEP_ARCHIVE) + delete marker at the original
+            Retrieve ──up to 48 h──► readable for 7 days ──► Unarchive ──► back at the original (STANDARD)
 ```
 
 ### The state bucket
@@ -241,7 +251,7 @@ The app pipeline only reads the retention parameter (`ReadFoundationParams`).
 | Lifecycle rules per bucket | 1,000 | not a concern |
 | Intelligent-Tiering minimum object size | 128 KB monitored | smaller objects stay `STANDARD` |
 | Intelligent-Tiering minimum duration | none | |
-| Glacier minimum durations | 90 / 180 days | irrelevant while no Glacier class is used |
+| Deep Archive minimum duration | 180 days | removing an archived copy sooner (Unarchive) bills the rest; Unarchive's confirmation says so |
 | Single `CopyObject` | 5 GB | affects Move/Delete/Restore of very large files, not retention |
 
 ### Observability
@@ -260,8 +270,8 @@ The app pipeline only reads the retention parameter (`ReadFoundationParams`).
   three times a day and needs some history to forecast, so an alert can lag a spike by hours.
 - **Optional:** S3 Storage Lens' free dashboard shows noncurrent bytes and incomplete multipart
   uploads, the two things that grow quietly.
-- **Error codes tied to storage class:** `InvalidObjectState` would mean an archived object, which
-  can't happen with the current rules.
+- **Error codes tied to storage class:** `InvalidObjectState` means an archived object that isn't
+  retrieved. The app blocks opening those in `Archived/`; anywhere else it shouldn't happen.
 
 ### Cost
 
@@ -279,6 +289,7 @@ Rough Singapore (`ap-southeast-1`) list prices, November 2026; check the S3 pric
 | Data transfer out | about $0.12 per GB after the free allowance | downloads and previews go **straight from S3** to the browser, not through CloudFront |
 | CloudFront | per GB and per request | only the SPA (a few MB per visit), never the files |
 | Deletes and expirations | free | Delete permanently, Empty Deleted, lifecycle expiry |
+| Deep Archive storage, Bulk retrieval | about $0.002 per GB-month; about $0.003 per GB plus requests to retrieve | the Archived folder; full table in [archived-folder.md](archived-folder.md) |
 
 The `family-drive` budget in `aws-shared-infra` alerts the owner when Family Drive's tagged monthly spend passes about $2 (see Observability).
 
