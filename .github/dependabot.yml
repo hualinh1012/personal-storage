@@ -41,20 +41,3 @@ updates:
         update-types: [minor, patch]
         # Its own PR: an upgrade needs the manual re-check in web/CLAUDE.md.
         exclude-patterns: ["@aws-amplify/ui-react-storage"]
-
-  - package-ecosystem: npm
-    directory: /functions/allowlist
-    target-branch: develop # PRs go to develop; main only gets develop's merges
-    schedule:
-      interval: weekly
-      day: monday
-      time: "09:00"
-      timezone: Asia/Singapore
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: build(lambdas)
-    groups:
-      lambdas-minor-and-patch:
-        update-types: [minor, patch]

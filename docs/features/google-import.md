@@ -76,8 +76,10 @@ ordinary upload can. From `aws_iam_role_policy.authenticated` in `infra/identity
 - **Token:** from Google Identity Services' token client (implicit grant, popup), about 1 hour,
   held only in `google.ts` module memory, never stored, and sent only to `www.googleapis.com`
   (Drive API) and to Picker. It is unrelated to the Cognito tokens.
-- **Same OAuth client** as Google sign-in through Cognito (SSM `/family-drive/google_client_id`).
-  The import needs the site as an **Authorized JavaScript origin** on it.
+- **Its own OAuth client** (SSM `/family-drive/google_client_id`), not the shared sign-in client in
+  `aws-shared-infra` ([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)); best in the same Google
+  Cloud project, so one consent screen covers both. The import needs the site as an
+  **Authorized JavaScript origin** on it.
 - **API key:** public (it's in `config.json`); protected by its restrictions (Websites: the site
   only; APIs: Google Picker API only). Production lists no `localhost` entries (#57).
 - **Content Security Policy** (`infra/web.tf`, #55): scripts from `accounts.google.com` (GIS) and
@@ -194,17 +196,17 @@ Storage Browser into the view for `GOOGLE_IMPORT_ACTION`, and `onExit` remounts 
 
 | Value | SSM parameter (foundation) | Terraform output | `config.json` key |
 |---|---|---|---|
-| OAuth client ID | `/family-drive/google_client_id` (String; also Cognito's Google IdP) | `google_client_id` | `googleClientId` |
+| OAuth client ID | `/family-drive/google_client_id` (String; the import only) | `google_client_id` | `googleClientId` |
 | Browser API key | `/family-drive/google_api_key` (String) | `google_api_key` | `googleApiKey` |
 | Project number (Picker's app ID) | `/family-drive/google_project_number` (String) | `google_project_number` | `googleProjectNumber` |
 
 - The path is SSM → `data.aws_ssm_parameter.*` in `infra/foundation_inputs.tf` → outputs in
   `infra/outputs.tf` (`nonsensitive`) → `scripts/write-config.sh` → `config.json` → `loadConfig()`,
-  whose `googleImport` comes from `googleImportConfig()`. The client secret never leaves Terraform and Cognito.
+  whose `googleImport` comes from `googleImportConfig()`. The import uses no client secret.
 - All three keys are required in `config.json` (missing one is a config error); while any is
   `CHANGE_ME`, `googleImportConfig()` returns `null`; the view
-  then says it isn't set up. The API key and project number are deliberately **not** in the deploy
-  precondition, so the app deploys without them.
+  then says it isn't set up. None of the three is checked before a deploy, so the app deploys
+  without them.
 - **Google Cloud** (same project as sign-in, [setup guide step 10](../guides/setup-from-scratch.md#step-10-optional-google-drive-import)):
   Google Drive API and Google Picker API enabled; the site (only) as the
   Authorized JavaScript origin; the API key restricted to that website and the Picker API;

@@ -62,7 +62,7 @@ says how changes are checked against this document.
 | NFR-S5 | Changing production requires review. | `main` protected; every pipeline run approved in a GitHub Environment (ADR 0017) | §7 | #52 | Met |
 | NFR-S6 | Pipelines can't grant themselves more than the app needs. | Permissions boundary on created roles | §7 | #53 | Met (`family-drive-boundary`; the owner checks it with the IAM policy simulator) |
 | NFR-S7 | Production trusts only its own origin. | No `localhost` in callbacks, CORS or Google origins | §7 | #57 | Met in Terraform (`dev_origin` empty by default); the owner removes the Google `localhost` entries |
-| NFR-S8 | No known high or critical vulnerability ships. | `npm audit` clean in both packages; IaC scan triaged | §7 | #12 (baseline), #103 (IaC scan in CI), #22 (dependency scan in CI) | Met: Trivy finds no unaccepted high or critical CVE in runtime dependencies and no unaccepted high or critical issue in `infra/`, checked on every pull request and before every deploy; exceptions expire ([vulnerability-scanning.md](../security/vulnerability-scanning.md)) |
+| NFR-S8 | No known high or critical vulnerability ships. | `npm audit` clean in `web`; IaC scan triaged | §7 | #12 (baseline), #103 (IaC scan in CI), #22 (dependency scan in CI) | Met: Trivy finds no unaccepted high or critical CVE in runtime dependencies and no unaccepted high or critical issue in `infra/`, checked on every pull request and before every deploy; exceptions expire ([vulnerability-scanning.md](../security/vulnerability-scanning.md)) |
 
 ### Privacy
 
@@ -112,18 +112,18 @@ says how changes are checked against this document.
 |---|---|---|
 | C-1 | One family, tens of people at most; everyone allowlisted trusts each other. | ADD §1, ADR 0006 |
 | C-2 | Google is the only identity provider; every member has a Google account and is a Google test user while the consent screen is in Testing. | ADR 0003, ADR 0008 |
-| C-3 | AWS region `ap-southeast-1`; one AWS account. | [deployment.md](../deployment.md) |
+| C-3 | AWS region `ap-southeast-1`; one AWS account (`160767496912`), shared with `aws-shared-infra`, which owns sign-in ([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)). | [deployment.md](../deployment.md) |
 | C-4 | No backend and no database. | ADR 0001 |
 | C-5 | A small budget: no paid backup, monitoring or WAF. | #54, #56 |
 | C-6 | One operator, who is also the architecture authority. | [architecture-contract.md](architecture-contract.md) |
-| C-7 | The allowlist and access levels fit in the Lambda's 4 KB environment. | [auth-and-access.md](../features/auth-and-access.md#limits-and-quotas) |
+| C-7 | The allowlist and access levels each fit in a 4 KB standard SSM parameter. | [auth-and-access.md](../features/auth-and-access.md#limits-and-quotas) |
 | C-8 | Long work (imports, emptying the trash) runs in a browser tab and stops if it's closed. | ADR 0001 |
 
 ## 4. Interoperability requirements
 
 | ID | System | Requirement | Where |
 |---|---|---|---|
-| I-1 | Google OAuth (through Cognito) | Web-application OAuth client with the Cognito `/oauth2/idpresponse` redirect URI; scopes `openid email profile` | `infra/auth.tf`, [setup guide step 8](../guides/setup-from-scratch.md#step-8-finish-google-sign-in) |
+| I-1 | Google OAuth (through Cognito) | Web-application OAuth client with the Cognito `/oauth2/idpresponse` redirect URI; scopes `openid email profile` | `aws-shared-infra/cognito.tf`, [setup guide step 8](../guides/setup-from-scratch.md#step-8-finish-google-sign-in) |
 | I-2 | Google Identity Services | Token client for `drive.readonly`; the site as an Authorized JavaScript origin | `web/src/googleImport/google.ts` |
 | I-3 | Google Picker | API key restricted to the site and the Picker API; project number as the app ID | same, [setup guide step 10](../guides/setup-from-scratch.md#step-10-optional-google-drive-import) |
 | I-4 | Google Drive API v3 | `files.list`, `files.get?alt=media`, `files.export`; retry on 429, 5xx and rate-limit 403s | `web/src/googleImport/driveClient.ts`, `retry.ts` |
@@ -135,7 +135,7 @@ How to check that the build matches this specification:
 
 | Check | Covers | How |
 |---|---|---|
-| Unit tests pass | FR-02–FR-04, FR-12–FR-16, FR-20–FR-23, NFR-S3, NFR-L1, NFR-L3, NFR-L4 | `npm test` in `functions/allowlist` and `web` (also run by the app pipeline) |
+| Unit tests pass | FR-02–FR-04, FR-12–FR-16, FR-20–FR-23, NFR-S3, NFR-L1, NFR-L3, NFR-L4 | `npm test` in `web` (also run by the app pipeline); the triggers' tests in `aws-shared-infra` |
 | Terraform is valid and its preconditions pass | FR-05, NFR-A2, C-7 | `terraform validate` offline; `terraform plan` in the pipeline |
 | Playground at every access level | FR-04, FR-10–FR-16, FR-21–FR-22, NFR-B2 | `/playground.html?view=drive&access=…`, desktop and phone width |
 | End-to-end checklist after a deploy | all FR, NFR-S1, NFR-S2, NFR-P1, NFR-A1, NFR-B1–B2 | [deployment.md](../deployment.md#end-to-end-test-checklist) |

@@ -55,10 +55,10 @@ survives that, matches the allowlist and is readable in the console
 | Tag | From | Role here |
 |---|---|---|
 | `email` | ID-token `email` claim (Google's, via the IdP attribute mapping) | names the only folder the caller may touch |
-| `personal` | ID-token claim added by pre token generation from `"personal": true` in SSM `/family-drive/access` | turns the folder on (`yes`) or off (`no`/missing) |
+| `personal` | ID-token claim added by pre token generation from `"personal": true` in SSM `/shared-infra/apps/family-drive/access` | turns the folder on (`yes`) or off (`no`/missing) |
 
-Both are mapped by `aws_cognito_identity_pool_provider_principal_tag.email` in
-`infra/identity.tf`, with `use_defaults = false`. The trust policy allows `sts:TagSession`, without
+Both are mapped by the shared identity pool's `aws_cognito_identity_pool_provider_principal_tag.shared`
+(`aws-shared-infra/identity_pool.tf`), with `use_defaults = false`. The trust policy allows `sts:TagSession`, without
 which the tags would be refused.
 
 ### IAM statements
@@ -167,9 +167,9 @@ Upload, download, Copy, Move, Edit and import call S3 exactly as in `Global/`
 | Email from the ID token | `web/src/session.ts` (`currentUser`, `emailFromIdTokenPayload`) | `web/test/session.test.ts` |
 | Drive wiring, sidebar, **+ New**, import label | `web/src/pages/Drive.tsx`, `web/src/driveHost/DriveView.tsx`, `importFolderLabel` in `web/src/googleImport/GoogleImportView.tsx` | playground |
 | Restore's write check | `web/src/locationPolicy.ts` (`canWriteAt`), `web/src/trash/trash.ts` (`cantWriteMessage`) | `web/test/trash.test.ts` |
-| `personal` flag → claim | `functions/allowlist/src/access.ts`, `preTokenGeneration.ts` | `functions/allowlist/test/access.test.ts`, `handlers.test.ts` |
-| Tag mapping and IAM statements | `infra/identity.tf` | `terraform validate` |
-| SSM `access` validation | `infra/foundation_inputs.tf` | `terraform plan` |
+| `personal` flag → claim | `aws-shared-infra/functions/cognito-triggers/src/apps/familyDrive.ts`, `preTokenGeneration.ts` | `familyDrive.test.ts`, `handlers.test.ts` (in `aws-shared-infra`) |
+| IAM statements | `infra/identity.tf` | `terraform validate` |
+| `access` validation | `parseAccess()` in `aws-shared-infra/functions/cognito-triggers/src/apps/familyDrive.ts`, at sign-in only | `familyDrive.test.ts` |
 | Lifecycle | `infra/foundation/files.tf` | |
 | Playground | `web/src/playground/main.tsx`, `mockDrive.ts` (signed in as `you@example.com`) | |
 
@@ -177,12 +177,12 @@ Upload, download, Copy, Move, Edit and import call S3 exactly as in `Global/`
 
 | Kind | Name | Used for |
 |---|---|---|
-| SSM | `/family-drive/access`, key `"personal": true` per email | turns the folder on; default `false` |
-| SSM | `/family-drive/allowed_emails` | the person must be allowlisted at all |
+| SSM | `/shared-infra/apps/family-drive/access`, key `"personal": true` per email | turns the folder on; default `false` |
+| SSM | `/shared-infra/apps/family-drive/allowed_emails` | the person must be allowlisted at all |
 | `config.json` | `filesBucket`, `region` | bucket for the location |
 
 No Terraform variables or Google Cloud settings are specific to personal folders. A change to
-`access` takes effect after the app pipeline runs and the person's next token refresh or sign-in
+`access` takes effect at the person's next token refresh or sign-in, with no pipeline run
 ([auth-and-access.md](auth-and-access.md#6-configuration)).
 
 ## AWS
@@ -192,10 +192,10 @@ No Terraform variables or Google Cloud settings are specific to personal folders
 | Resource | Name | Terraform address | Stack |
 |---|---|---|---|
 | Files bucket and lifecycle rule `intelligent-tiering-personal` | `family-drive-files-<account>` | `aws_s3_bucket.files`, `aws_s3_bucket_lifecycle_configuration.files` | `infra/foundation/` (retained) |
-| Principal tag mapping (`email`, `personal`) | Identity Pool `family-drive` | `aws_cognito_identity_pool_provider_principal_tag.email` | `infra/` |
+| Principal tag mapping (`email`, `personal`) | Identity pool `shared-infra` | `aws_cognito_identity_pool_provider_principal_tag.shared` | `aws-shared-infra` |
 | Authenticated role policy | `family-drive-authenticated` / `drive-access` | `aws_iam_role_policy.authenticated` | `infra/` |
-| Pre token generation Lambda (adds `personal`) | `family-drive-pre-token-generation` | `aws_lambda_function.pre_token_generation` | `infra/` |
-| Access levels | `/family-drive/access` | `aws_ssm_parameter.access` | `infra/foundation/` |
+| Pre token generation Lambda (adds `personal`) | `shared-infra-pre-token-generation` | `aws_lambda_function.trigger["pre-token-generation"]` | `aws-shared-infra` |
+| Access levels | `/shared-infra/apps/family-drive/access` | set by hand | `aws-shared-infra/foundation/` |
 
 ### API calls
 
@@ -332,7 +332,7 @@ Failure messages for upload, Move, Delete and Edit are the shared drive's
 - **Unit tests:** `npm test --prefix web` (`driveLocation`: lower-cased prefix, full-access
   location, Home lists only the signed-in person's folder and none when the email is unknown;
   `access`; `locationPolicy`: `canWriteAt` allows only the person's own folder) and
-  `npm test --prefix functions/allowlist` (the `personal` flag and claim).
+  `npm --prefix functions/cognito-triggers test` in `aws-shared-infra` (the `personal` flag and claim).
 - **Playground:** `/playground.html?view=drive` (signed in as `you@example.com`, with a personal
   folder); `&access=read` hides it, `&access=read%2Bpersonal` shows a read-only `Global/` with a
   writable personal folder.

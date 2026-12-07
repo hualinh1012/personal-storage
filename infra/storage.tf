@@ -1,8 +1,9 @@
 locals {
   account_id = data.aws_caller_identity.current.account_id
   # The custom domain when one is set (foundation variables, ADR 0014), else
-  # the distribution's own address. Only one: Cognito, CORS and config.json
-  # trust the app at this origin alone.
+  # the distribution's own address. Only one: CORS and config.json trust the
+  # app at this origin alone, and aws-shared-infra's callback URLs for this app
+  # must list it (check in shared_signin.tf).
   app_url = local.custom_domain == null ? "https://${aws_cloudfront_distribution.web.domain_name}" : "https://${local.custom_domain}"
 
   # Origins the app trusts: the site, plus the local dev server only when

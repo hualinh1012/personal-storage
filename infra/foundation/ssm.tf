@@ -7,47 +7,10 @@ locals {
   placeholder = "CHANGE_ME"
 }
 
+# Google Drive import (issue #1): the OAuth client the browser asks for Drive
+# access. Public; ends up in config.json. Sign-in uses aws-shared-infra's client.
 resource "aws_ssm_parameter" "google_client_id" {
   name  = "/${var.project}/google_client_id"
-  type  = "String"
-  value = local.placeholder
-
-  lifecycle {
-    prevent_destroy = true
-    ignore_changes  = [value, insecure_value]
-  }
-}
-
-resource "aws_ssm_parameter" "google_client_secret" {
-  name  = "/${var.project}/google_client_secret"
-  type  = "SecureString"
-  value = local.placeholder
-
-  lifecycle {
-    prevent_destroy = true
-    ignore_changes  = [value, insecure_value]
-  }
-}
-
-# Comma-separated emails, e.g. you@gmail.com,mom@gmail.com
-resource "aws_ssm_parameter" "allowed_emails" {
-  name  = "/${var.project}/allowed_emails"
-  type  = "StringList"
-  value = local.placeholder
-
-  lifecycle {
-    prevent_destroy = true
-    ignore_changes  = [value, insecure_value]
-  }
-}
-
-# Per-person access levels (issue #15): JSON keyed by email, e.g.
-# {"you@gmail.com": {"global": "write", "personal": true, "trash": true}, "mom@gmail.com": {"global": "read"}}
-# String, not StringList: a StringList is comma-separated and JSON has commas.
-# Allowlisted emails with no entry get read-only Global/, no personal folder and
-# no Deleted folder (`trash`, issue #24).
-resource "aws_ssm_parameter" "access" {
-  name  = "/${var.project}/access"
   type  = "String"
   value = local.placeholder
 
@@ -77,20 +40,6 @@ resource "aws_ssm_parameter" "google_api_key" {
 # "-" in the OAuth client ID.
 resource "aws_ssm_parameter" "google_project_number" {
   name  = "/${var.project}/google_project_number"
-  type  = "String"
-  value = local.placeholder
-
-  lifecycle {
-    prevent_destroy = true
-    ignore_changes  = [value, insecure_value]
-  }
-}
-
-# Where the monthly budget (budget.tf) emails its alerts. Owner-set like the
-# parameters above; no address is committed. While it is CHANGE_ME the budget
-# exists but has no notifications.
-resource "aws_ssm_parameter" "budget_alert_email" {
-  name  = "/${var.project}/budget_alert_email"
   type  = "String"
   value = local.placeholder
 

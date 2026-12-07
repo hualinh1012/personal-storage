@@ -19,11 +19,15 @@ flowchart LR
     subgraph App["App stack: infra/ (disposable)"]
         CF["CloudFront<br/>family-drive web app"]
         WB[("S3 family-drive-web-ACCOUNT<br/>built SPA")]
-        UP["Cognito user pool family-drive<br/>managed login, Google IdP"]
+        ROLE["IAM role family-drive-authenticated"]
+    end
+
+    subgraph Shared["aws-shared-infra (other repository, same account)"]
+        UP["Cognito user pool shared-infra<br/>managed login, Google IdP,<br/>app client family-drive"]
         PSU["Lambda pre sign-up"]
         PTG["Lambda pre token generation"]
-        IP["Identity Pool family-drive<br/>principal tags"]
-        ROLE["IAM role family-drive-authenticated"]
+        IP["Identity Pool shared-infra<br/>principal tags, role per app client"]
+        SSSM["SSM /shared-infra/apps/family-drive/*<br/>allowlist, access levels"]
     end
 
     subgraph Foundation["Foundation stack: infra/foundation/ (retained)"]
@@ -48,6 +52,8 @@ flowchart LR
     UP --> GID
     UP --> PSU
     UP --> PTG
+    PSU -->|"reads"| SSSM
+    PTG -->|"reads"| SSSM
     SPA -->|"GetId, GetCredentialsForIdentity"| IP --> ROLE
     SPA -->|"SigV4 S3 calls"| FB
     SW -->|"presigned GET"| FB
@@ -57,6 +63,7 @@ flowchart LR
     FP --> SB
     AP --> App
     AP -->|"reads"| SSM
+    AP -->|"finds by name"| Shared
     AP --> SB
     DP --> App
 ```
@@ -64,6 +71,11 @@ flowchart LR
 There is **no API layer and no database** ([ADR 0001](../adr/0001-no-backend-browser-talks-to-s3.md)):
 the browser talks to Cognito, the Identity Pool, S3 and Google directly, and S3 is the only source
 of truth.
+
+Sign-in is shared with other products ([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)):
+the user pool, its Google provider and domain, the trigger Lambdas, the identity pool, the GitHub
+OIDC provider and the cost budgets belong to the separate repository `aws-shared-infra`, in the same
+account (`160767496912`). Family Drive only finds them by name and keeps its own authenticated role.
 
 ### Component catalogue
 
@@ -83,16 +95,16 @@ of truth.
 | Import from Google Drive | `web/src/googleImport/` | web | [google-import.md](../features/google-import.md) |
 | Dev playground (mock S3/Google, not deployed) | `web/playground.html`, `web/src/playground/` | web | each feature doc's Testing section |
 | PWA manifest and icons | `web/public/manifest.webmanifest`, `web/public/icons/`, `web/index.html` | web | [ADR 0007](../adr/0007-pwa-without-offline-cache.md) |
-| Allowlist and access-level triggers | `functions/allowlist/src/` | `infra/` | [auth-and-access.md](../features/auth-and-access.md) |
-| User pool, Google IdP, domain, app client, triggers | `infra/auth.tf` | `infra/` | [auth-and-access.md](../features/auth-and-access.md) |
-| Identity Pool, authenticated role and policy, tag mapping | `infra/identity.tf` | `infra/` | [auth-and-access.md](../features/auth-and-access.md) |
+| Shared sign-in: user pool, Google IdP, domain, app client `family-drive`, allowlist triggers, identity pool, tag mapping | `aws-shared-infra/` (`cognito.tf`, `triggers.tf`, `identity_pool.tf`); Family Drive's access mapper `functions/cognito-triggers/src/apps/familyDrive.ts` | aws-shared-infra | [auth-and-access.md](../features/auth-and-access.md) |
+| Shared sign-in lookups, callback URL check | `infra/shared_signin.tf` | `infra/` | [auth-and-access.md](../features/auth-and-access.md) |
+| Authenticated role and its S3 policy | `infra/identity.tf` | `infra/` | [auth-and-access.md](../features/auth-and-access.md) |
 | CloudFront, OAC, web bucket | `infra/web.tf` | `infra/` | [global-drive.md](../features/global-drive.md) |
 | Files bucket CORS | `infra/storage.tf` | `infra/` | [global-drive.md](../features/global-drive.md) |
 | Foundation lookups and input validation | `infra/foundation_inputs.tf` | `infra/` | §4 below |
 | Files bucket, lifecycle, TLS-only policies | `infra/foundation/files.tf`, `tls.tf` | foundation | [storage-and-retention.md](../features/storage-and-retention.md) |
 | State bucket | `infra/foundation/state.tf` | foundation | [storage-and-retention.md](../features/storage-and-retention.md) |
 | SSM parameters | `infra/foundation/ssm.tf` | foundation | §4 below |
-| Monthly cost budget and email alerts | `infra/foundation/budget.tf` | foundation | [storage-and-retention.md](../features/storage-and-retention.md) |
+| Monthly cost budgets and email alerts (account, and `family-drive` on the `Project` tag) | `aws-shared-infra/foundation/budget.tf` | aws-shared-infra | [deployment.md](../deployment.md#day-to-day) |
 | Config into the SPA | `scripts/write-config.sh` | scripts | §4 below |
 | Build and upload of the SPA | `scripts/deploy.sh` | scripts | §5 below |
 | Pipelines | `ci/apply-app.sh`, `ci/app-env.sh`, `ci/tf-init.sh`, `ci/destroy-app.sh`, `infra/foundation/bootstrap.sh` | CI | §5 below |
@@ -107,10 +119,10 @@ sequenceDiagram
     actor U as Family member
     participant CF as CloudFront
     participant SPA
-    participant C as Cognito managed login
+    participant C as Cognito managed login (shared)
     participant G as Google
-    participant L as Trigger Lambdas
-    participant IP as Identity Pool / STS
+    participant L as Trigger Lambdas (shared)
+    participant IP as Identity Pool (shared) / STS
     participant S3 as Files bucket
 
     U->>CF: GET /
@@ -161,29 +173,32 @@ flowchart TB
     subgraph Untrusted["Untrusted: the browser (anything here can be forged)"]
         UI["SPA: hides what IAM would refuse (display only)"]
     end
-    subgraph Identity["Identity: decides who and what level"]
+    subgraph Identity["Identity (aws-shared-infra): decides who and what level"]
         T["Trigger Lambdas: allowlist + access claims"]
-        IPool["Identity Pool: claims → session tags"]
+        IPool["Identity Pool: claims → session tags,<br/>our app client → our role"]
     end
     subgraph Boundary["Security boundary"]
         IAM["family-drive-authenticated policy:<br/>prefix + aws:PrincipalTag conditions"]
     end
     Data[("Files bucket")]
-    Pipe["Pipelines: Deploy app run by hand → AWS (widest boundary)"]
+    Pipe["Family Drive pipelines: Deploy app run by hand → AWS (widest boundary)"]
+    SPipe["aws-shared-infra pipelines (run by hand)"]
 
     UI -->|"ID token"| IPool
     T --> IPool
     IPool --> IAM
     UI -->|"signed requests"| IAM --> Data
-    Pipe --> Identity
+    SPipe --> Identity
     Pipe --> Boundary
     Pipe --> Data
 ```
 
 - **The browser is untrusted.** It holds real AWS credentials, so the UI's hiding of buttons is
   cosmetic; the IAM policy decides ([ADR 0010](../adr/0010-per-person-access-levels-in-ssm.md)).
-- **Who gets in:** the allowlist, checked by both Cognito triggers, requiring a verified email
-  ([ADR 0003](../adr/0003-allowlist-in-cognito-triggers.md)).
+- **Who gets in:** the allowlist, checked by both shared Cognito triggers, requiring a verified email
+  ([ADR 0003](../adr/0003-allowlist-in-cognito-triggers.md), [ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)).
+  Whoever can change `aws-shared-infra` or its SSM values decides who signs in and which role and
+  tags they get: it is part of Family Drive's trust base.
 - **What they can do:** the authenticated role's statements use `s3:prefix` and
   `aws:PrincipalTag/email`, `global_access`, `personal`, `trash`. A missing tag fails closed (read-only
   `Global/`). Full table: [auth-and-access.md §3](../features/auth-and-access.md#the-authenticated-roles-statements).
@@ -223,23 +238,25 @@ names, sizes, dates and content types are what S3 returns. Versioning, lifecycle
 
 | Data | Lives in | Owner | Read by |
 |---|---|---|---|
-| Allowlist | SSM `/family-drive/allowed_emails` (`StringList`) | owner, by hand | app plan → Lambda env `ALLOWED_EMAILS` |
-| Access levels | SSM `/family-drive/access` (`String`, JSON) | owner, by hand | app plan (validated) → Lambda env `ACCESS_LEVELS` |
-| Google OAuth client ID / secret | SSM (`String` / `SecureString`) | owner, by hand | app plan → Cognito Google IdP; the ID also → `config.json` |
-| Google API key, project number | SSM (`String`) | owner, by hand | app plan → outputs → `config.json` |
-| Budget alert address | SSM `/family-drive/budget_alert_email` (`String`) | owner, by hand | foundation plan → AWS budget notifications (`CHANGE_ME` = none); the app stack doesn't read it |
+| Allowlist | SSM `/shared-infra/apps/family-drive/allowed_emails` (aws-shared-infra foundation) | owner, by hand | the shared triggers, on every sign-in and refresh |
+| Access levels | SSM `/shared-infra/apps/family-drive/access` (`String`, JSON) | owner, by hand | the shared pre token generation trigger, on every sign-in and refresh (parsed there; nothing checks it before) |
+| Sign-in Google OAuth client | SSM `/shared-infra/google_client_id`, `google_client_secret` | owner, by hand | aws-shared-infra plan → Cognito Google IdP |
+| Drive import Google client ID, API key, project number | SSM `/family-drive/google_client_id`, `google_api_key`, `google_project_number` (`String`) | owner, by hand | app plan → outputs → `config.json` (`CHANGE_ME` = import not set up) |
+| Budget alert addresses | SSM `/shared-infra/budget_alert_emails` | owner, by hand | aws-shared-infra foundation → budget notifications |
 | Deleted retention | SSM `/family-drive/deleted_retention_days` | Terraform (foundation variable) | app plan → `config.json` |
 | Custom domain, certificate ARN, hosted zone | SSM `/family-drive/custom_domain`, `certificate_arn`, `hosted_zone_id` | Terraform (foundation variables; `CHANGE_ME` = off) | app plan → CloudFront alias and certificate, Route 53 records, `app_url` |
 | Terraform state | `family-drive-tfstate-<account>`: `foundation/`, `family-drive/` | pipelines | pipelines |
 
-Hand-set parameters are created with a `CHANGE_ME` placeholder and `ignore_changes`; the app plan
-stops while the required ones are still placeholders or invalid (`terraform_data.foundation_inputs_check`).
+Hand-set parameters are created with a `CHANGE_ME` placeholder and `ignore_changes`. The app plan
+stops only on unusable custom domain inputs (`terraform_data.foundation_inputs_check`); the Drive
+import's placeholders don't block it, and sign-in's values belong to `aws-shared-infra`.
 
 ### Config flow into the SPA
 
 ```mermaid
 flowchart LR
     SSM["SSM /family-drive/*"] -->|"data sources by name<br/>(infra/foundation_inputs.tf)"| TF["App stack resources"]
+    SH["aws-shared-infra: user pool, app client<br/>family-drive, identity pool"] -->|"data sources by name<br/>(infra/shared_signin.tf)"| TF
     TF -->|"terraform output -json<br/>(infra/outputs.tf)"| WC["scripts/write-config.sh<br/>(all keys required)"]
     MF["web/src/configKeys.json<br/>(SPA key → Terraform output)"] --> WC
     MF --> LC
@@ -260,7 +277,9 @@ fails when the manifest names an output `infra/outputs.tf` doesn't declare, and
 `CONFIG_JSON_OUT`.
 
 `config.json` is never committed or hard-coded; the OAuth redirect URIs it implies (`origin + "/"`)
-must match the app client's callback URLs in `infra/auth.tf`.
+must match the shared app client's callback URLs, set in `aws-shared-infra`
+(`apps.family-drive.callback_origins`). Every app plan warns (`check "app_url_is_a_shared_callback"`
+in `infra/shared_signin.tf`) when `app_url` isn't one of them.
 
 ## 5. Deployment design
 
@@ -268,17 +287,25 @@ must match the app client's callback URLs in `infra/auth.tf`.
 
 | | Foundation `infra/foundation/` | App `infra/` |
 |---|---|---|
-| Holds | files bucket, state bucket, SSM parameters, the monthly cost budget, the app roles' permissions boundary | Cognito, Lambdas, Identity Pool, role, CloudFront, web bucket, files bucket CORS, the custom domain's Route 53 records (if set) |
+| Holds | files bucket, state bucket, SSM parameters, the app roles' permissions boundary | the authenticated role, CloudFront, web bucket, files bucket CORS, the custom domain's Route 53 records (if set) |
 | Lifetime | retained: every resource `prevent_destroy` | disposable: destroy and rebuild freely |
 | State | `s3://family-drive-tfstate-<account>/foundation/terraform.tfstate` | `…/family-drive/terraform.tfstate` |
 | Applied by | `bootstrap.sh` (foundation pipeline, `AUTO_APPROVE=1`) | `ci/apply-app.sh` (app pipeline) |
-| Finds the other | n/a | **by name**, through data sources (`aws_s3_bucket.files`, `aws_ssm_parameter.*`), never remote state |
+| Finds the other | n/a | **by name**, through data sources (`aws_s3_bucket.files`, `aws_ssm_parameter.*`), never remote state; the shared sign-in the same way (`infra/shared_signin.tf`) |
+
+Both stacks' AWS providers refuse any account but `160767496912` (`allowed_account_ids`).
 
 [ADR 0004](../adr/0004-retained-foundation-and-disposable-app-stack.md). Rebuilding the app stack
-keeps the files, settings and Cognito domain (`family-drive-<account>`, [ADR 0005](../adr/0005-fixed-cognito-domain.md)),
-but creates new users and identity IDs (harmless: folders are keyed by email) and a new CloudFront URL.
+keeps the files and settings and doesn't touch sign-in, but creates a new CloudFront URL.
 With a custom domain (foundation variables `custom_domain`, `certificate_arn`, `hosted_zone_id`; [ADR 0014](../adr/0014-custom-domain-as-foundation-variables.md))
-the alias records follow the new distribution, so the app's address stays the same.
+the alias records follow the new distribution, so the app's address stays the same. Without one, the
+new address must be added to `apps.family-drive.callback_origins` in `aws-shared-infra` before
+anyone can sign in there.
+
+**`aws-shared-infra` must be applied before the app stack plans** (the data sources fail otherwise).
+Destroying its root stack gives the user pool, app client and identity pool new IDs (the Cognito
+domain `shared-infra-<account>` stays): re-run Family Drive's deploy afterwards so the role's trust
+and `config.json` follow ([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)).
 
 ### Pipelines
 
@@ -286,14 +313,15 @@ GitHub Actions decides **when**; CodePipeline does **the deploying**
 ([ADR 0017](../adr/0017-github-actions-starts-codepipeline-with-oidc.md)). No CodePipeline starts on a
 push or has an approval stage. The workflows start them at an exact commit through `ci/start-pipeline.sh`,
 signed in with OIDC as a `family-drive-gh-*` role that may only start and watch its own pipeline
-(`ci/iam/github-trigger-roles.sh`). Approvals are GitHub Environments, with the owner as the only reviewer.
+(`ci/iam/github-trigger-roles.sh`). The account's GitHub OIDC provider belongs to `aws-shared-infra`'s
+foundation; Family Drive only creates its own roles that trust it. Approvals are GitHub Environments, with the owner as the only reviewer.
 
 | Workflow (GitHub Actions) | Trigger | Does |
 |---|---|---|
-| `ci.yml` (no AWS access) | every pull request; called by `deploy.yml` | lint, type-check, test and build both packages; `terraform fmt -check` and offline `validate` of both stacks; the SSM-list check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `ssm.tf`); Trivy IaC scan of `infra/` (fails on high or critical); Trivy dependency scan of both lockfiles (fails on high or critical CVEs in runtime dependencies, exceptions in `.trivyignore`); both Trivy reports go to GitHub code scanning ([vulnerability-scanning.md](../security/vulnerability-scanning.md)); ShellCheck on every `*.sh`; actionlint on the workflows; docs indexes (`scripts/check-docs-index.mjs`) ([ADR 0016](../adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)) |
+| `ci.yml` (no AWS access) | every pull request; called by `deploy.yml` | lint, type-check, test and build the web app; `terraform fmt -check` and offline `validate` of both stacks; the SSM-list check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `ssm.tf`); Trivy IaC scan of `infra/` (fails on high or critical); Trivy dependency scan of the lockfile (fails on high or critical CVEs in runtime dependencies, exceptions in `.trivyignore`); both Trivy reports go to GitHub code scanning ([vulnerability-scanning.md](../security/vulnerability-scanning.md)); ShellCheck on every `*.sh`; actionlint on the workflows; docs indexes (`scripts/check-docs-index.mjs`) ([ADR 0016](../adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)) |
 | `deploy.yml` | by hand only (target, optional older commit of `main`); a push to `main` deploys nothing | `ci.yml` on the commit → if the target includes it: approve `foundation`, run the foundation pipeline → if the target includes it: approve `app`, run the deploy pipeline |
 | `destroy.yml` | by hand, with the typed confirmation `destroy-family-drive` | approve `destroy`, run the destroy pipeline |
-| Dependency updates (Dependabot) | weekly, Monday 09:00 Singapore | `.github/dependabot.yml`: one PR for the pinned actions, and per package (`web`, `functions/allowlist`) one grouped minor/patch PR plus one per major (`@aws-amplify/ui-react-storage` always alone: it needs the manual re-check in `web/CLAUDE.md`). Each is checked by `ci.yml`; merging one deploys nothing until `deploy.yml` is run by hand |
+| Dependency updates (Dependabot) | weekly, Monday 09:00 Singapore | `.github/dependabot.yml`: one PR for the pinned actions, and for `web` one grouped minor/patch PR plus one per major (`@aws-amplify/ui-react-storage` always alone: it needs the manual re-check in `web/CLAUDE.md`). Each is checked by `ci.yml`; merging one deploys nothing until `deploy.yml` is run by hand |
 
 `deploy.yml` and `destroy.yml` share the concurrency group `aws-app`: one AWS change at a time.
 
@@ -301,10 +329,10 @@ signed in with OIDC as a `family-drive-gh-*` role that may only start and watch 
 |---|---|---|
 | Foundation | `deploy.yml`, job `foundation` | `terraform fmt -check`, `bootstrap.sh`: init (or first-run local state then migrate), import existing parameters, buckets and the boundary policy, apply |
 | Deploy | `deploy.yml`, job `app` | `ci/apply-app.sh` (below) |
-| Destroy | `destroy.yml` | `ci/destroy-app.sh`: build Lambdas, init, `terraform destroy` of `infra/` only |
+| Destroy | `destroy.yml` | `ci/destroy-app.sh`: check the toolchain, init, `terraform destroy` of `infra/` only (never the shared sign-in) |
 
 `ci/apply-app.sh`, in order:
-1. `ci/app-env.sh`: check Terraform and Node (24.15+ or 26+, via `ci/check-node.mjs`); `npm ci`, test and build the Lambdas (Terraform zips `dist/*.js`).
+1. `ci/app-env.sh`: check Terraform and Node (24.15+ or 26+, via `ci/check-node.mjs`). There are no Lambdas to build here any more.
 2. `npm ci` and test the web app.
 3. `terraform fmt -check`, `ci/tf-init.sh` (backend bucket from the account ID), `plan`, `apply`.
 4. `scripts/deploy.sh` (with `WEB_DEPS_INSTALLED=1`): `write-config.sh`, `vite build`, upload, invalidate.
@@ -315,8 +343,8 @@ template's own inline policy shares, is too small for it). Adding a new AWS reso
 actions there and re-attaching **before** pushing. The pipelines don't update
 their own roles. Every IAM role the app stack creates carries the `family-drive-boundary` permissions
 boundary (foundation, #53), and the app pipeline can create or change a `family-drive-*` role only with it,
-so it can't make a role with more than S3 on the files bucket's three prefixes and the trigger Lambdas'
-logs. What the app pipeline can still do with family files: list their names (`FilesBucketCorsOnly`,
+so it can't make a role with more than S3 on the files bucket's three prefixes. On the shared sign-in it
+has only read access (list and describe the user pools, app clients and identity pools). What the app pipeline can still do with family files: list their names (`FilesBucketCorsOnly`,
 #58), and read or write them through a role it creates or re-trusts inside that boundary. It can't make
 itself or anything else an administrator. Its other known weakness (unprotected `main`) is #52.
 
@@ -344,5 +372,5 @@ deliberately no app service worker or offline cache ([ADR 0007](../adr/0007-pwa-
 | Edit | `.txt`, UTF-8, 1 MB; last write wins | [global-drive.md](../features/global-drive.md#edit-a-text-file) |
 | Google import | runs in the tab (closing it stops it; re-run skips what's done); 500 MB per file; 3 at a time; Google token ~1 h | [google-import.md §7](../features/google-import.md#7-limits-and-failure-modes) |
 | Recovery | 30 days of versions; `Deleted/` 30 days; no independent backup (accepted) | [storage-and-retention.md §7](../features/storage-and-retention.md#7-limits-and-failure-modes) |
-| Lambda env | 4 KB for the allowlist and access levels | [auth-and-access.md](../features/auth-and-access.md#limits-and-quotas) |
-| Deploy | SSM placeholders or invalid `access` stop the plan before any change | [deployment.md Troubleshooting](../deployment.md#troubleshooting) |
+| Access levels | a malformed `/shared-infra/apps/family-drive/access` stops every Family Drive sign-in until fixed; nothing checks it before | [auth-and-access.md §7](../features/auth-and-access.md#7-limits-and-failure-modes) |
+| Deploy | `aws-shared-infra` not applied, or invalid custom domain inputs, stop the plan before any change; `app_url` missing from the shared callback URLs only warns | [deployment.md Troubleshooting](../deployment.md#troubleshooting) |

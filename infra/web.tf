@@ -50,7 +50,7 @@ resource "aws_cloudfront_origin_access_control" "web" {
 # (Google sign-in and Picker inject them); scripts are 'self' plus Google.
 locals {
   files_bucket_origin  = "https://${data.aws_s3_bucket.files.bucket_regional_domain_name}"
-  cognito_login_origin = "https://${aws_cognito_user_pool_domain.main.domain}.auth.${var.region}.amazoncognito.com"
+  cognito_login_origin = "https://${local.cognito_domain}"
 
   csp = join("; ", [
     "default-src 'self'",

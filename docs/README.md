@@ -4,7 +4,7 @@ Routing, not content. Find the row for your code path or task, then read only th
 
 | Area / code path | Read when | Doc | Owns |
 |---|---|---|---|
-| Sign-in, allowlist, access flags, IAM: `functions/allowlist/`, `infra/auth.tf`, `infra/identity.tf`, `web/src/access.ts`, `web/src/locationPolicy.ts` | Changing sign-in, the allowlist, access levels or IAM | [features/auth-and-access.md](features/auth-and-access.md) | Sign-in flow, allowlist triggers, access flags and their checklist |
+| Sign-in, allowlist, access flags, IAM: `infra/shared_signin.tf`, `infra/identity.tf`, `aws-shared-infra/` (shared sign-in, ADR 0023), `web/src/access.ts`, `web/src/locationPolicy.ts` | Changing sign-in, the allowlist, access levels or IAM | [features/auth-and-access.md](features/auth-and-access.md) | Sign-in flow, allowlist triggers, access flags and their checklist |
 | Personal folders: `web/src/locationPolicy.ts`, `infra/identity.tf` | Changing a person's private folder | [features/personal-folders.md](features/personal-folders.md) | `Personal/<email>/` layout and its rules |
 | Drive screen, sidebar, + New, file list: `web/src/driveHost/`, `web/src/fileList/`, `web/src/theme/`, `web/src/styles.css` | Changing the drive UI or its look | [features/drive-ui.md](features/drive-ui.md) | Drive screen layout and interaction patterns |
 | Web app rules: `web/` | Any change under `web/` | [../web/CLAUDE.md](../web/CLAUDE.md) | Area rules for the web app |

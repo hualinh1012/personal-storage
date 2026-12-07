@@ -42,14 +42,6 @@ policy_exists() {
   exit 1
 }
 
-budget_exists() {
-  local out
-  if out="$(aws budgets describe-budget --account-id "$ACCOUNT_ID" --budget-name "$1" 2>&1 >/dev/null)"; then return 0; fi
-  if grep -q NotFoundException <<<"$out"; then return 1; fi
-  echo "$out" >&2
-  exit 1
-}
-
 import_if_missing() { # <address> <import id>
   if ! tf state show "$1" >/dev/null 2>&1; then
     echo "Importing existing $2 into $1"
@@ -57,13 +49,13 @@ import_if_missing() { # <address> <import id>
   fi
 }
 
-# Adopt resources that exist but aren't in state: SSM parameters, the
-# boundary policy or the monthly budget created by hand, or buckets left behind by a first run that failed part-way (its local
+# Adopt resources that exist but aren't in state: SSM parameters or the
+# boundary policy created by hand, or buckets left behind by a first run that failed part-way (its local
 # state is lost with the build container).
 import_existing() {
   local name
   # Must match the aws_ssm_parameter resources in ssm.tf; ci/check-ssm-list.sh (CI) enforces it.
-  for name in google_client_id google_client_secret allowed_emails access google_api_key google_project_number budget_alert_email deleted_retention_days custom_domain certificate_arn hosted_zone_id; do
+  for name in google_client_id google_api_key google_project_number deleted_retention_days custom_domain certificate_arn hosted_zone_id; do
     if param_exists "/${PROJECT}/${name}"; then
       import_if_missing "aws_ssm_parameter.${name}" "/${PROJECT}/${name}"
     fi
@@ -77,9 +69,6 @@ import_existing() {
   local boundary="arn:aws:iam::${ACCOUNT_ID}:policy/${PROJECT}-boundary"
   if policy_exists "$boundary"; then
     import_if_missing aws_iam_policy.boundary "$boundary"
-  fi
-  if budget_exists "${PROJECT}-monthly"; then
-    import_if_missing aws_budgets_budget.monthly "${ACCOUNT_ID}:${PROJECT}-monthly"
   fi
 }
 
@@ -104,15 +93,12 @@ fi
 
 echo
 echo "Next: set these by hand (Terraform creates them once and never overwrites them):"
-echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/google_client_id --value '<client id>'"
-echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/google_client_secret --value '<client secret>'"
-echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/allowed_emails --value 'you@gmail.com,mom@gmail.com'"
-echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/access --value '{\"you@gmail.com\": {\"global\": \"write\", \"personal\": true}}'"
 echo "  # Google Drive import (optional; see docs/deployment.md):"
+echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/google_client_id --value '<client id>'"
 echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/google_api_key --value '<browser API key>'"
 echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/google_project_number --value '<project number>'"
-echo "  # Monthly budget alerts (optional; run the foundation again after setting it):"
-echo "  aws ssm put-parameter --region ${REGION} --overwrite --name /${PROJECT}/budget_alert_email --value 'you@gmail.com'"
+echo "  # Who may sign in, and their access levels, are in aws-shared-infra:"
+echo "  #   /shared-infra/apps/${PROJECT}/allowed_emails and /shared-infra/apps/${PROJECT}/access"
 echo
 echo "Terraform owns /${PROJECT}/custom_domain, certificate_arn, hosted_zone_id and deleted_retention_days."
 echo "  Change them in infra/foundation/main.tf, commit and merge the change, then run the foundation"
