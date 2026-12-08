@@ -49,7 +49,7 @@ npm test -- -t "rejects 25.0.0"
 Docs indexes (repo root, plain Node, no `npm ci`):
 
 ```bash
-node scripts/check-docs-index.mjs                  # ADR rows match docs/adr/*.md; the index READMEs' relative links resolve
+node scripts/check-docs-index.mjs                  # ADR rows match docs/adr/*.md; the index READMEs' relative links resolve to non-empty files
 node --test scripts/check-docs-index.test.mjs      # its tests
 ```
 
@@ -122,7 +122,7 @@ check (`ci/check-ssm-list.sh`: `bootstrap.sh`'s import list matches `infra/found
 of `infra/` (high or critical fails; accepted findings carry `#trivy:ignore` with a reason), a Trivy dependency scan of the lockfile (high or critical CVEs in runtime dependencies fail; accepted CVEs in `.trivyignore`); both Trivy reports go to GitHub code scanning. **Every Trivy exception has a reason and an `exp:` date** ([vulnerability-scanning.md](docs/security/vulnerability-scanning.md)), ShellCheck on
 every `*.sh`, actionlint on the workflows, and the docs-index check (`scripts/check-docs-index.mjs`: one
 row per ADR file in `docs/adr/README.md`, and the relative links in `README.md`, `docs/README.md` and
-`docs/adr/README.md` resolve). Dependabot
+`docs/adr/README.md` resolve to non-empty files). Dependabot
 (`.github/dependabot.yml`) opens weekly update PRs for the pinned actions and the web package; the
 same checks run on each.
 
