@@ -1,6 +1,8 @@
 # Sign-in moves to aws-shared-infra, in account 160767496912
 
-Amends [0003](0003-allowlist-in-cognito-triggers.md), [0005](0005-fixed-cognito-domain.md), [0010](0010-per-person-access-levels-in-ssm.md), [0018](0018-no-backup-copy-within-a-two-dollar-budget.md) and [0019](0019-usage-line-in-the-token-trigger.md). Issue #190 (step #193).
+> Amended 2026-12-08 by [0025](0025-sign-in-at-the-shared-custom-domain.md): Family Drive now signs in at the shared pool's custom domain `auth.linhwas.dev`, not `shared-infra-160767496912`.
+
+Amends [0003](0003-allowlist-in-cognito-triggers.md), [0004](0004-retained-foundation-and-disposable-app-stack.md), [0005](0005-fixed-cognito-domain.md), [0010](0010-per-person-access-levels-in-ssm.md), [0018](0018-no-backup-copy-within-a-two-dollar-budget.md) and [0019](0019-usage-line-in-the-token-trigger.md). Issue #190 (step #193).
 
 Other products will sign in the same way as Family Drive. The user pool, its Google provider and hosted domain, the pre sign-up and pre token generation triggers, the identity pool, the GitHub OIDC provider and the cost budgets now live in the separate repository `aws-shared-infra` (checked out, git-ignored, at `aws-shared-infra/`). The shared identity pool can only hand out roles in its own account (the enhanced flow Amplify uses won't assume a role in another account), so Family Drive moves with it, from `084519186805` to `160767496912`.
 

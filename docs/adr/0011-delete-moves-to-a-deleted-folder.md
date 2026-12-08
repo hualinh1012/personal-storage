@@ -1,5 +1,7 @@
 # Delete moves files to a Deleted folder; only trash managers remove them for good
 
+> Amended 2026-12-08: `Deleted/` now gets only `get` and `list` in Storage Browser (no `delete`). Restore, Delete permanently and Empty Deleted are shown by `shownWhere("manageDeleted")` (`web/src/locationPolicy.ts`, `web/src/trash/actions.ts`). The `trash` flag lives in SSM `/shared-infra/apps/family-drive/access` ([0023](0023-sign-in-moves-to-aws-shared-infra.md)).
+
 Amends [0010](0010-per-person-access-levels-in-ssm.md) (a third access flag) and narrows what "versioning is the safety net" meant in [0006](0006-everyone-can-delete-versioning-is-the-safety-net.md).
 
 Bucket versioning made an accidental delete recoverable for 30 days, but only from the AWS console, and a delete in the app was instant. Now Delete in the app **moves** a file to `Deleted/`, keeping its path and stamping its name:
