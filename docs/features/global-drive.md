@@ -10,15 +10,15 @@ Keep this file in step with the code: change it in the same PR as any change to 
 ## 1. Purpose and user-facing behaviour
 
 After sign-in the drive opens straight on the shared drive, labelled `Global/`. **Home** in the
-path lists the locations the person can open: `Global/`, their personal folder and `Deleted/`
-(the last two depend on access level).
+path lists the locations the person can open: `Global/`, their personal folder, `Archived/` and
+`Deleted/` (the last three depend on access level; `Archived/` needs the `archive` flag).
 
 | Operation | Where | Needs `global` = `write` |
 |---|---|---|
-| Switch between the shared drive, own folder and Deleted folder | left sidebar (a drawer on phones) | no |
+| Switch between the shared drive, own folder, Archived folder and Deleted folder | left sidebar (a drawer on phones) | no |
 | Browse folders, search the current folder | file list, search box in the top bar | no |
 | Pager: `Page X of N · M items` | under the list | no |
-| Preview (photos, video, text, Markdown, PDF) | click a file name: panel beside the list | no (see the preview doc) |
+| Preview (photos, video, text, Markdown, PDF) | click a file name: full-screen viewer; ⋮ → **View info**: panel beside the list | no (see the preview doc) |
 | Download one file, or several as a `.zip` | ⋮ menu | no |
 | Upload files or folders | ⋮ menu, or **File upload** / **Folder upload** in **+ New** | yes |
 | Create folder | ⋮ menu, or **New folder** in **+ New** | yes |
@@ -35,8 +35,8 @@ rows are selected. Clicking a row's empty space selects or deselects it; the nam
 With `read` (and no personal folder), there is no **+ New** and the ⋮ menu offers only
 Download. Someone who can write elsewhere sees **+ New** disabled here.
 
-The page never scrolls; the file list and the preview panel scroll on their own. On a phone
-the Type and Last modified columns are hidden and a preview takes the full width. The drive
+The page never scrolls; the file list and the info panel scroll on their own. On a phone
+the Type and Last modified columns are hidden and the info panel takes the full width. The drive
 can be added to a phone's home screen, where it opens without the browser bar.
 
 ## 2. S3 layout
@@ -87,11 +87,11 @@ item that uses it is a follow-up (target 1.0.0, G4).
 |---|---|---|
 | `Global/` location has permissions `["get", "list"]` without write, `["delete", "get", "list", "write"]` with it | `driveLocation()` in `web/src/locationPolicy.ts` | `WriteDriveObjects` |
 | Storage Browser hides Upload, Create folder, Copy and Delete for a location without `write`/`delete` | Storage Browser's own action configs | same |
-| Move, Edit and Delete hide without `write` (Move and Delete also need `delete`) | `hide` in `moveAction.ts`, `editAction.ts`, `trash/actions.ts` | same |
+| Move, Edit and Delete hide without `write` (Move and Delete also need `delete`) | `shownWhere("move")` / `shownWhere("write")` in `moveAction.ts`, `editAction.ts`, `trash/actions.ts`, applied by `withPolicy` (`web/src/fileList/actionsStore.ts`) | same |
 | Listing and restoring versions only where `restoreVersions` is true (exactly where `write` is) | `locationPolicy().restoreVersions`, `shownWhere("restoreVersions")` | `ListDriveVersions`, `WriteDriveObjects` (`GetObjectVersion`) |
 | **+ New** enabled only where the open location has `write`, left out for people who can't write anywhere | `locationPolicy().write`, `canWriteSomewhere()`, `showNew` in `web/src/driveHost/DriveView.tsx` | same |
 | Sidebar lists only readable locations | `driveLocations()` in `web/src/locationPolicy.ts` | the list statements above |
-| Home lists only `Global/` (plus own folder/`Deleted/`) | `listDriveLocations()` | `ListDriveFolder` only matches `Global/`; listing the bucket root is denied |
+| Home lists only `Global/` (plus own folder, `Archived/` and `Deleted/`, by access level) | `listDriveLocations()` | `ListDriveFolder` only matches `Global/`; listing the bucket root is denied |
 
 ## 4. Flows
 
@@ -270,7 +270,8 @@ sequenceDiagram
   the features in `web/src/features.ts` add, merged by `composeFeatures`:
   - `listLocationItems` wrapped by the pager feature's folder tracker;
   - `delete` replaced by "move to `Deleted/`" (trash feature);
-  - custom actions `move`, Google import, `editText` and the Deleted folder's three;
+  - custom actions `move`, Google import, `editText`, the Archived folder's three (Archive,
+    Retrieve, Unarchive) and the Deleted folder's three;
   - `filePreview` from `web/src/preview/registry.ts` (preview feature);
   - `components: { Pagination }` from the pager feature.
 - Custom views reuse Storage Browser's parts: Move uses `CopyView`'s, Restore and Delete
@@ -384,7 +385,8 @@ lifecycle).
 - **CORS** (`infra/storage.tf`): origin `https://<cloudfront domain>` (plus `dev_origin` only while
   it is set for local development, #57); methods `GET PUT POST DELETE HEAD`; all request headers (Amplify sends
   checksum and `If-None-Match` headers); exposes `ETag` (multipart completion needs it),
-  `x-amz-server-side-encryption`, `x-amz-request-id`, `x-amz-id-2`, `x-amz-version-id`;
+  `x-amz-server-side-encryption`, `x-amz-request-id`, `x-amz-id-2`, `x-amz-version-id`,
+  `x-amz-restore` and `x-amz-storage-class` (the Archived folder's file status);
   `max_age_seconds = 3000`. These follow Storage Browser's CORS requirements.
 - **Files bucket:** versioning `Enabled`, SSE-S3, all public access blocked, ACLs off
   (`BucketOwnerEnforced`, as on the state and web buckets), lifecycle as in §2.
@@ -428,7 +430,8 @@ lifecycle).
     (shown as "Overwrite prevented");
   - `NoSuchKey`/`NotFound`: file gone since the list loaded;
   - `InvalidRequest` on copy: file over 5 GB;
-  - `InvalidObjectState`: archived object, which can't happen while there are no archive tiers.
+  - `InvalidObjectState`: a file in `Archived/` not yet retrieved (Deep Archive); the list blocks
+    opening and downloading it until it is ([archived-folder.md](archived-folder.md)).
 - **CORS errors** in the browser console (no response headers at all) mean the origin isn't in
   the CORS rule: a new CloudFront URL needs the app pipeline to re-apply `infra/`.
 - **CloudTrail:** S3 data events aren't enabled by default, so per-object calls aren't logged
@@ -507,7 +510,7 @@ app` distribution → Invalidations.
   `pagination` (`countRows`, page links, jumps, the folder tracker), `locationPolicy`, `config`.
 - **Playground (no AWS):** `npm run dev --prefix web`, then
   `http://localhost:5173/playground.html?view=drive`. It's the real `DriveView` with sample data:
-  - `&access=read` / `read%2Bpersonal` / `write` / `write%2Bpersonal%2Btrash`;
+  - `&access=read` / `read%2Bpersonal` / `write` / `write%2Bpersonal%2Btrash%2Barchive`;
   - `&count=fail` for the fallback pager; `Global/photos` has 250 files for paging;
   - `Global/linh/shopping list.txt` (BOM + CRLF) for Edit.
   Re-check the layout there (desktop and phone width) after upgrading

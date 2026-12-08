@@ -11,7 +11,7 @@ import { MOCK_BUCKET, MOCK_EMAIL, installS3FetchStub, mockAccess, mockSetup, moc
 import { mockGoogleImport } from "./mockGoogleImport";
 
 // Dev-only playground entry. ?view=drive renders the real drive screen with
-// sample data; &access=read (or read+personal, write, write+personal+trash) previews
+// sample data; &access=read (or read+personal, write, write+personal+trash+archive) previews
 // another access level, &count=fail makes the pager's folder count fail.
 const params = new URLSearchParams(location.search);
 const driveView = params.get("view") === "drive";

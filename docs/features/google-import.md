@@ -138,10 +138,10 @@ sequenceDiagram
             I->>D: files/ID?alt=media (same retry)
         end
         D-->>I: whole file as a Blob in memory
-        alt up to 5 MiB
+        alt up to 8 MiB
             I->>S3: PutObject
         else larger
-            I->>S3: CreateMultipartUpload, UploadPart (5 MiB parts), CompleteMultipartUpload
+            I->>S3: CreateMultipartUpload, UploadPart (8 MiB parts), CompleteMultipartUpload
         end
         I-->>Q: Copied (bytes), or Failed with a reason
     end
@@ -159,7 +159,7 @@ sequenceDiagram
     U->>V: Cancel (or Back, or leaving the view)
     V->>Q: AbortController.abort()
     Q->>Q: queued rows → Cancelled
-    Q->>S3: in-flight uploads: task.cancel() → AbortMultipartUpload
+    Q->>S3: in-flight uploads: the drive storage's abort signal → request stopped, AbortMultipartUpload
     Note over V: Closing or reloading the tab: beforeunload asks first. If the person leaves anyway, nothing is cleaned up in the browser. The 7-day lifecycle rule removes stray parts.
 ```
 
@@ -268,7 +268,7 @@ creates the parameters.
 | Google token | about 1 hour, not refreshed mid-run | a very long import fails part-way; run it again |
 | Concurrency | 3 files at a time | |
 | Retries | 4 tries, 1 s / 2 s / 4 s backoff, Drive 429, 5xx and 403 rate limits only | |
-| Multipart | 5 MiB parts, 10,000 parts | far above the 500 MB cut-off |
+| Multipart | 8 MiB parts (`PART_SIZE`), 10,000 parts | far above the 500 MB cut-off |
 | AWS credentials | 1 hour, refreshed by Amplify | not a limit for long imports |
 | Google test users | 100 | the family must fit |
 
@@ -286,8 +286,8 @@ creates the parameters.
 ### Cost
 
 - **AWS:** data into S3 is free. Each file costs a `HEAD`, then one `PUT` (small files) or
-  `CreateMultipartUpload` + one `UploadPart` per 5 MiB + `Complete` (about $0.005 per 1,000
-  requests); a 100 MB video is about 22 requests. Each destination folder is listed once. Then
+  `CreateMultipartUpload` + one `UploadPart` per 8 MiB + `Complete` (about $0.005 per 1,000
+  requests); a 100 MB video is about 14 requests. Each destination folder is listed once. Then
   ordinary storage (Intelligent-Tiering).
 - **Google:** the Drive and Picker APIs have no charge, only per-user quotas.
 - **Transfer:** the bytes travel Google → the person's browser → S3, using their internet
