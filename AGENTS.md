@@ -63,7 +63,7 @@ bash ci/tf-init.sh                                 # real init of infra/ against
 ```
 
 The linter is oxlint, not ESLint: TypeScript 7 has no compiler API for typescript-eslint
-([ADR 0016](docs/adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)). The web build, the tests and the deploy pipeline need Node ≥ 24.15
+([ADR 0016](docs/adr/0016-pull-request-checks-on-github-actions-with-oxlint.md)). The web build, the tests and the deploy pipeline need Node 24.15+ or 26+, not 25
 (`ci/app-env.sh` enforces it).
 
 ## Architecture in brief
