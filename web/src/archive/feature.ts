@@ -47,8 +47,8 @@ function downloadUnlessArchived(store: ArchiveStatusStore) {
 /**
  * The Archived folder (ADR 0022): Archive in the shared drive and the person's
  * own folder; in Archived/, each file's status (#130), with Download and
- * opening blocked until it's retrieved. Its top level is listed by
- * `archivedFolderFeature`.
+ * opening blocked until it's retrieved. Its top level is listed from S3 like
+ * any folder: everyone with `archive` may list all of `Archived/` (#208).
  */
 export function archiveFeature(deps: ArchiveDeps & { storage: Pick<DriveStorage, "listFolder"> }): DriveFeature {
   const store = createArchiveStatusStore();

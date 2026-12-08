@@ -11,7 +11,7 @@ A **location** is a top-level place in the files bucket that Storage Browser ope
 |---|---|---|---|
 | **Shared drive** | `shared` | `Global/` | Everyone on the allowlist (reads); writers change it |
 | **Personal folder** | `personal` | `Personal/<email>/` (lower-cased, ADR 0009) | Only its owner, with the `personal` flag |
-| **Archived folder** | `archived` | `Archived/` (`Archived/Global/…`, `Archived/Personal/<email>/…`; ADR 0022) | Readers of the shared drive see its archived part; owners with `personal` see theirs |
+| **Archived folder** | `archived` | `Archived/` (files keep their path: `Archived/Global/…`, `Archived/Personal/<email>/…`; ADR 0022, 0024) | One folder: people with the `archive` flag see all of it |
 | **Deleted folder** | `deleted` | `Deleted/` (ADR 0011) | Only people with the `trash` flag |
 | (anything else) | `other` | e.g. someone else's personal folder | Nobody, through the app |
 
@@ -32,14 +32,16 @@ Unlisted allowlisted people get read-only shared drive and nothing else.
 | `global: "write"` | `global_access` = `write` | Write, move and delete in the shared drive |
 | `personal: true` | `personal` = `yes` | A personal folder |
 | `trash: true` | `trash` = `yes` | Sees and manages the Deleted folder |
+| `archive: true` | `archive` = `yes` | Sees the whole Archived folder; archives, retrieves and unarchives where their write access allows (ADR 0024) |
 
 **Capabilities**: what the Location policy says a person can do in a location: `read`
 (list, download), `write` (upload, create folder, copy into, import, edit), `move` (Move, and
 Delete, which moves to the Deleted folder), `manageDeleted` (Restore, Delete permanently,
 Empty Deleted), `restoreVersions` (list a file's earlier versions and restore one; exactly where
-`write` is, never in the Deleted folder), `archive` (Archive a file; exactly where `move` is, in the
-shared drive and one's own personal folder), `manageArchived` (Retrieve and Unarchive in the Archived
-folder; exactly where `write` is on the original location). Display only: IAM session tags are the boundary.
+`write` is, never in the Deleted folder), `archive` (Archive a file; where `move` is, with the
+`archive` flag), `retrieve` (Retrieve anywhere in the Archived folder, with `archive`, for anyone who
+writes the shared drive or has a personal folder), `unarchive` (Unarchive in the Archived folder, where
+an original place under the open folder is writable). Display only: IAM session tags are the boundary.
 
 **Location policy**: `web/src/locationPolicy.ts`, the one browser-side mirror of the IAM
 policy in `infra/identity.tf` (issue #38).

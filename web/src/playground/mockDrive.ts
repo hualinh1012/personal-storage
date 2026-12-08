@@ -85,6 +85,7 @@ const seed: MemorySeed[] = [
   { key: "Deleted/Global/linh/old photo (deleted 2026-11-08 10-15-00 a1b2).jpg", size: 2_100_000, contentType: "image/jpeg" },
   { key: "Deleted/Global/Tết 2026/draft plan (deleted 2026-11-09 21-40-07 9xk3).md", contentType: "text/markdown", body: sampleMarkdown },
   // In the Archived folder (ADR 0022), in Deep Archive: one in each state the list shows (#130).
+  // One folder for everyone with `archive` (#208): the shared drive's, yours and someone else's.
   { key: "Archived/Global/linh/wedding video 2019.mp4", size: 850 * 1024 * 1024, contentType: "video/mp4", storageClass: "DEEP_ARCHIVE" },
   {
     key: "Archived/Global/linh/Tết 2019 photos.jpg",
@@ -102,6 +103,7 @@ const seed: MemorySeed[] = [
     retrieval: { readyAt: new Date(Date.now() - 24 * 60 * 60 * 1000), expiresAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000) },
   },
   { key: `Archived/${personalPrefix(MOCK_EMAIL)}2019 tax return.pdf`, size: 525_100, contentType: "application/pdf", body: samplePdf, storageClass: "DEEP_ARCHIVE" },
+  { key: `Archived/${personalPrefix("mom@example.com")}recipes 2015.pdf`, size: 310_000, contentType: "application/pdf", body: samplePdf, storageClass: "DEEP_ARCHIVE" },
 ].map((s: MemorySeed) => ({
   lastModified: modified,
   ...(s.contentType === "image/jpeg" && s.body === undefined ? { body: samplePhoto } : {}),
@@ -149,12 +151,18 @@ async function listUnder(memory: MemoryDriveStorage, prefix: string): Promise<It
 /**
  * The playground's access level from `?access=`: `read` (read-only Global/, no
  * personal folder), `read+personal`, `write` (no personal folder),
- * `write+personal`, with `+trash` for the Deleted folder. Absent: everything.
+ * `write+personal`, with `+trash` for the Deleted folder and `+archive` for the
+ * Archived folder. Absent: everything.
  */
 export function mockAccess(param: string | null): Access {
-  if (param === null) return { globalWrite: true, personal: true, trash: true };
+  if (param === null) return { globalWrite: true, personal: true, trash: true, archive: true };
   const [global, ...flags] = param.split(/[+ ]/);
-  return { globalWrite: global === "write", personal: flags.includes("personal"), trash: flags.includes("trash") };
+  return {
+    globalWrite: global === "write",
+    personal: flags.includes("personal"),
+    trash: flags.includes("trash"),
+    archive: flags.includes("archive"),
+  };
 }
 
 export const mockSetup = (access: Access, memory: MemoryDriveStorage) => ({

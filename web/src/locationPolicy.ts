@@ -11,9 +11,10 @@
  * - `personal`: the signed-in person's own folder, `Personal/<email>/`, keyed
  *   by lower-cased email (ADR 0009); only with the `personal` flag.
  * - `deleted`: the Deleted folder, `Deleted/` (ADR 0011); only with `trash`.
- * - `archived`: the Archived folder, `Archived/` (ADR 0022). `Archived/Global/`
- *   for everyone who reads Global/, `Archived/Personal/<email>/` for its owner
- *   with `personal`; Retrieve and Unarchive where the original place is writable.
+ * - `archived`: the Archived folder, `Archived/` (ADR 0022, issue #208): one
+ *   folder, all of it readable with `archive`, wherever its files came from.
+ *   Retrieve for writers (`globalWrite` or `personal`); Unarchive where the
+ *   original place is writable, so a personal file only by its owner.
  * - `other`: anything else, including someone else's personal folder: nothing.
  *
  * Storage Browser's own actions (Upload, Create folder, Copy, Download) follow
@@ -46,10 +47,12 @@ export interface Capabilities {
   manageDeleted: boolean;
   /** List a file's earlier versions and restore one (ADR 0020): exactly where `write` is, never in Deleted/. */
   restoreVersions: boolean;
-  /** Archive files into the Archived folder (ADR 0022): exactly where `move` is. */
+  /** Archive files into the Archived folder (ADR 0022): where `move` is, with the `archive` flag. */
   archive: boolean;
-  /** Retrieve and Unarchive: in the Archived folder, where the person could write the original place. */
-  manageArchived: boolean;
+  /** Retrieve: anywhere in the Archived folder, with `archive`, for anyone who writes somewhere (issue #208). */
+  retrieve: boolean;
+  /** Unarchive: in the Archived folder, where the person could write an original place under the open folder. */
+  unarchive: boolean;
 }
 
 export type Capability = keyof Capabilities;
@@ -75,18 +78,9 @@ export function personalPrefix(email: string): string {
 export function locationKind(prefixOrKey: string, email: string): LocationKind {
   if (prefixOrKey.startsWith(DRIVE_PREFIX)) return "shared";
   if (prefixOrKey.startsWith(DELETED_PREFIX)) return "deleted";
-  if (prefixOrKey.startsWith(ARCHIVED_PREFIX)) return archivedKind(prefixOrKey.slice(ARCHIVED_PREFIX.length), email);
+  if (prefixOrKey.startsWith(ARCHIVED_PREFIX)) return "archived";
   if (email.trim() && prefixOrKey.startsWith(personalPrefix(email))) return "personal";
   return "other";
-}
-
-/**
- * Inside `Archived/`: its top folder and the shared part are "archived", and so
- * is the person's own personal part; anyone else's is "other".
- */
-function archivedKind(rest: string, email: string): LocationKind {
-  if (!rest.startsWith(PERSONAL_PREFIX)) return "archived";
-  return email.trim() && rest.startsWith(personalPrefix(email)) ? "archived" : "other";
 }
 
 const NOTHING: Capabilities = {
@@ -96,19 +90,28 @@ const NOTHING: Capabilities = {
   manageDeleted: false,
   restoreVersions: false,
   archive: false,
-  manageArchived: false,
+  retrieve: false,
+  unarchive: false,
 };
 
-/** In the Archived folder: read where the original place is readable, manage where it's writable. */
+/**
+ * In the Archived folder (issue #208): with `archive`, everything is readable,
+ * writers retrieve anywhere, and Unarchive shows where some original place under
+ * the open folder is writable (it still refuses each file it can't put back).
+ */
 function archivedCapabilities(prefixOrKey: string, access: Access, email: string): Capabilities {
-  const original = prefixOrKey.slice(ARCHIVED_PREFIX.length);
-  // The top folder lists the parts the person may open (archivedFolders); it holds no files.
-  if (original === "") return { ...NOTHING, read: true };
+  if (!access.archive) return NOTHING;
+  const writer = access.globalWrite || access.personal;
+  return { ...NOTHING, read: true, retrieve: writer, unarchive: canUnarchiveUnder(prefixOrKey.slice(ARCHIVED_PREFIX.length), access, email) };
+}
+
+/** Whether some original place under `original` (a folder or key, without `Archived/`) is writable. */
+function canUnarchiveUnder(original: string, access: Access, email: string): boolean {
+  if (original === "") return access.globalWrite || (access.personal && email.trim() !== "");
+  if (original === PERSONAL_PREFIX) return access.personal && email.trim() !== "";
   // Only files from the shared drive and personal folders are ever archived.
   const kind = locationKind(original, email);
-  if (kind !== "shared" && kind !== "personal") return NOTHING;
-  const there = capabilitiesFor(kind, access, original, email);
-  return there.read ? { ...NOTHING, read: true, manageArchived: there.write } : NOTHING;
+  return (kind === "shared" || kind === "personal") && capabilitiesFor(kind, access, original, email).write;
 }
 
 function capabilitiesFor(kind: LocationKind, access: Access, prefixOrKey: string, email: string): Capabilities {
@@ -120,13 +123,15 @@ function capabilitiesFor(kind: LocationKind, access: Access, prefixOrKey: string
         write: access.globalWrite,
         move: access.globalWrite,
         restoreVersions: access.globalWrite,
-        archive: access.globalWrite,
+        archive: access.globalWrite && access.archive,
       };
     case "personal": // ListOwnPersonalFolder, ManageOwnPersonalObjects (with their version actions) with personal = yes
-      return access.personal ? { ...NOTHING, read: true, write: true, move: true, restoreVersions: true, archive: true } : NOTHING;
+      return access.personal
+        ? { ...NOTHING, read: true, write: true, move: true, restoreVersions: true, archive: access.archive }
+        : NOTHING;
     case "deleted": // ListDeletedFolder, ManageDeletedObjects with trash = yes; no PutObject to list or read back
       return access.trash ? { ...NOTHING, read: true, manageDeleted: true } : NOTHING;
-    case "archived": // ListArchived*, ReadArchived*, ManageArchived* (archivedCapabilities)
+    case "archived": // ListArchivedFolder, ReadArchivedObjects, RetrieveArchived*, ManageArchived* with archive = yes
       return archivedCapabilities(prefixOrKey, access, email);
     case "other":
       return NOTHING;
@@ -224,14 +229,4 @@ export function driveLocations(bucket: string, email: string, access: Access) {
 /** Whether the person can write in any location ("+ New" is shown, disabled where they can't write). */
 export function canWriteSomewhere(email: string, access: Access): boolean {
   return homeLocations(email, access).some((l) => l.policy.write);
-}
-
-/**
- * The folders the Archived folder's top level shows: the shared part, and the
- * person's own part when they have a personal folder. Listed without S3: IAM
- * lets nobody list `Archived/` itself, which would show everyone's emails.
- */
-export function archivedFolders(email: string, access: Access): string[] {
-  const parts = [`${ARCHIVED_PREFIX}${DRIVE_PREFIX}`, ...(email.trim() ? [`${ARCHIVED_PREFIX}${personalPrefix(email)}`] : [])];
-  return parts.filter((p) => locationPolicy(access, email, p).read);
 }

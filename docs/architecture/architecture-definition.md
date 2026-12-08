@@ -90,7 +90,7 @@ flowchart LR
 
 - Only allowlisted, Google-verified emails get in ([ADR 0003](../adr/0003-allowlist-in-cognito-triggers.md)).
 - Everyone signed in can read the shared drive; writing there is per person ([ADR 0010](../adr/0010-per-person-access-levels-in-ssm.md)).
-- A personal folder is visible only to its owner in the app ([ADR 0009](../adr/0009-personal-folders-keyed-by-email.md)).
+- A personal folder is visible only to its owner in the app ([ADR 0009](../adr/0009-personal-folders-keyed-by-email.md)). A file its owner archives moves to the one Archived folder, which everyone with the `archive` flag sees in full; Archive warns about it ([ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md)).
 - Move and Google import never overwrite a file; Restore never puts a file over another.
 - Delete in the app moves to `Deleted/`; files there are removed after 30 days ([ADR 0011](../adr/0011-delete-moves-to-a-deleted-folder.md), [0012](../adr/0012-deleted-folder-auto-empties-after-30-days.md)).
 - Saving an edited text file is last-write-wins; versioning is the undo (#45).
@@ -301,6 +301,7 @@ exploitable by an outsider; the widest boundary is the pipelines.
 | [0011](../adr/0011-delete-moves-to-a-deleted-folder.md) | Delete moves to a Deleted folder |
 | [0012](../adr/0012-deleted-folder-auto-empties-after-30-days.md) | The Deleted folder empties itself after 30 days |
 | [0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md) | Intelligent-Tiering without archive tiers |
+| [0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md) | One Archived folder, seen in full by everyone with the `archive` flag |
 
 ## 10. Risks and mitigations
 

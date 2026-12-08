@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { archive, archivedKey, retrieve, unarchive, unarchivedKey, type ArchiveOps } from "../src/archive/archive";
-import { ARCHIVE_COPY, mayChargeEarlyDeletion, RETRIEVE_COPY, UNARCHIVE_COPY } from "../src/archive/ArchiveViews";
+import { ARCHIVE_COPY, fromPersonalFolder, mayChargeEarlyDeletion, RETRIEVE_COPY, UNARCHIVE_COPY } from "../src/archive/ArchiveViews";
 import { canWriteAt } from "../src/locationPolicy";
 import { noteLines } from "../src/trash/TrashViews";
 import { memoryDriveStorage, type MemoryDriveStorage } from "../src/storage/memoryStorage";
@@ -113,6 +113,15 @@ describe("Archive's wording", () => {
     );
     expect(ARCHIVE_COPY.done({ COMPLETE: 1, FAILED: 1 })).toBe("1 item archived, 1 not archived.");
   });
+
+  it("warns that files from a personal folder become visible to everyone who opens Archived (#208)", () => {
+    expect(fromPersonalFolder([{ key: "Global/a.jpg" }, { key: "Personal/me@x.com/tax/" }])).toBe(true);
+    expect(fromPersonalFolder([{ key: "Global/Personal/a.jpg" }, null, {}])).toBe(false);
+    expect(ARCHIVE_COPY.confirmMessage(1, [{ key: "Personal/me@x.com/a.pdf" }])).toMatch(
+      /Everyone who can open Archived will see files archived from your folder\.$/,
+    );
+    expect(ARCHIVE_COPY.confirmMessage(1, [{ key: "Global/a.jpg" }])).not.toMatch(/Everyone/);
+  });
 });
 
 describe("retrieve (#131)", () => {
@@ -198,7 +207,7 @@ describe("unarchive (#132)", () => {
       ],
       { now: () => now },
     );
-  const writer = canWriteAt({ globalWrite: true, personal: true, trash: false }, "me@x.com");
+  const writer = canWriteAt({ globalWrite: true, personal: true, trash: false, archive: false }, "me@x.com");
 
   it("copies a retrieved file back, in STANDARD, then removes every version of the archived key", async () => {
     const memory = drive();
@@ -229,7 +238,7 @@ describe("unarchive (#132)", () => {
   it("refuses where the person can't write, with the same reasons Restore gives", async () => {
     const memory = drive();
     const { ops } = fakeOps(memory);
-    const reader = canWriteAt({ globalWrite: false, personal: true, trash: false }, "me@x.com");
+    const reader = canWriteAt({ globalWrite: false, personal: true, trash: false, archive: false }, "me@x.com");
     expect(await unarchive("Archived/Global/a.jpg", ops, reader)).toEqual({
       status: "FAILED",
       message: "You can't add files to the shared drive, so you can't restore it there.",

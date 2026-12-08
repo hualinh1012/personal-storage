@@ -88,7 +88,7 @@ only if they are on it.
 ### ID-token claims and principal tags
 
 The shared pre token generation trigger (`lambda_version = "V1_0"`, which can only change the ID
-token) adds three string claims for Family Drive tokens. The shared identity pool passes them,
+token) adds four string claims for Family Drive tokens. The shared identity pool passes them,
 plus `email`, to STS as session tags (`use_defaults = false`, so nothing else is tagged; one mapping
 for the whole pool, the union of every app's tags):
 
@@ -98,6 +98,7 @@ for the whole pool, the union of every app's tags):
 | `global_access` | `read` / `write` | `accessClaims()` in `familyDrive.ts` |
 | `personal` | `yes` / `no` | `accessClaims()` (booleans become strings: tag values are strings) |
 | `trash` | `yes` / `no` | `accessClaims()` |
+| `archive` | `yes` / `no` | `accessClaims()` (ADR 0024) |
 
 A missing or unexpected tag fails every condition that tests it, so the fallback is read-only
 `Global/`.
@@ -284,7 +285,7 @@ up to an hour. That also signs them out of every other product on the pool.
 | Sign-out, email from the ID token | `web/src/session.ts` | `web/test/session.test.ts` |
 | Access-denied redirect | `web/src/authErrors.ts` | `web/test/authErrors.test.ts` |
 | Access claims in the SPA | `web/src/access.ts` | `web/test/access.test.ts` |
-| Locations and capabilities per access level (the Location policy) | `web/src/locationPolicy.ts` (`locationPolicy`, `shownWhere`, `hiddenHere`, `canWriteAt`, `driveLocation`, `listDriveLocations`, `archivedFolders`) | `web/test/locationPolicy.test.ts` |
+| Locations and capabilities per access level (the Location policy) | `web/src/locationPolicy.ts` (`locationPolicy`, `shownWhere`, `hiddenHere`, `canWriteAt`, `driveLocation`, `listDriveLocations`) | `web/test/locationPolicy.test.ts` |
 | Pipeline | `ci/apply-app.sh`, `ci/iam/app-pipeline-policy.json`, `ci/iam/app-pipeline-identity-policy.json` | |
 
 `currentUser()` reads the email from the ID token rather than calling `fetchUserAttributes()`:
