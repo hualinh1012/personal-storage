@@ -2,9 +2,10 @@
 // - every docs/adr/NNNN-*.md file has exactly one row in docs/adr/README.md (matched by file
 //   name, not number, so a repeated number still checks), and every row names an existing file;
 // - every relative link in README.md, docs/README.md and docs/adr/README.md resolves to a
-//   file or folder inside the repo.
+//   file or folder inside the repo, and a linked file isn't empty (zero bytes or only whitespace:
+//   a bad merge once emptied a linked README and the link still resolved).
 // Run by the `docs` job in .github/workflows/ci.yml. Usage: node scripts/check-docs-index.mjs [root]
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -90,6 +91,11 @@ function checkAdrIndex(root, problems, reported) {
   }
 }
 
+// A file with nothing but whitespace in it. Folders are never empty files.
+function isEmptyFile(filePath) {
+  return statSync(filePath).isFile() && readFileSync(filePath, 'utf8').trim() === '';
+}
+
 function checkRelativeLinks(root, file, problems, reported) {
   const filePath = path.join(root, file);
   if (!existsSync(filePath)) {
@@ -118,7 +124,10 @@ function checkRelativeLinks(root, file, problems, reported) {
         // Only plain relative links: skip URLs and mailto:, same-page anchors, and <angle> forms.
         if (target.startsWith('#') || target.startsWith('<') || SCHEME.test(target)) continue;
         const resolved = resolveTarget(root, fromDir, target);
-        if (resolved !== null && existsSync(resolved)) continue;
+        if (resolved !== null && existsSync(resolved)) {
+          if (isEmptyFile(resolved)) problems.push(`${file}:${index + 1}: link to empty file ${target}`);
+          continue;
+        }
         if (reported.has(`${file}:${index + 1} ${target}`)) continue;
         problems.push(`${file}:${index + 1}: broken link ${target}`);
       }
