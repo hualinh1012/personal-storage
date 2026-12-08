@@ -17,7 +17,7 @@ says how changes are checked against this document.
 | FR-01 | People sign in with Google; there is no other sign-in or self sign-up. | §3, §7 | [auth-and-access.md](../features/auth-and-access.md) | Met |
 | FR-02 | Only emails on the allowlist, verified by Google, get in; others see an access-denied page. | §3 | ADR 0003, [auth-and-access.md](../features/auth-and-access.md) | Met |
 | FR-03 | Removing an email from the allowlist ends that person's access without deleting anything. | §3 | ADR 0003 (pre token generation on every refresh) | Met |
-| FR-04 | Each person can have read or write access to the shared drive, and optionally a personal folder and trash management. | §3 | #15, ADR 0010, ADR 0011 | Met |
+| FR-04 | Each person can have read or write access to the shared drive, and optionally a personal folder, trash management and the Archived folder. | §3 | #15, ADR 0010, ADR 0011, ADR 0024 | Met |
 | FR-05 | The owner changes people and access levels through configuration (SSM) and a pipeline run, with no admin screen. | §2 P4 | ADR 0010, [deployment.md](../deployment.md) | Met |
 
 ### Files
@@ -36,7 +36,7 @@ says how changes are checked against this document.
 
 | ID | Requirement | ADD | Delivered by | Status |
 |---|---|---|---|---|
-| FR-20 | A person with a personal folder can do everything there; nobody else can open it from the app. | §3, §7 | #14, ADR 0009, [personal-folders.md](../features/personal-folders.md) | Met |
+| FR-20 | A person with a personal folder can do everything there; nobody else can open it from the app. Files the owner archives are visible to everyone with `archive` (ADR 0024), and Archive says so. | §3, §7 | #14, ADR 0009, ADR 0024, [personal-folders.md](../features/personal-folders.md) | Met |
 | FR-21 | Delete in the app moves files to a Deleted folder instead of removing them. | §3 | #24, ADR 0011 | Met |
 | FR-22 | Trash managers can restore (never over an existing file), delete permanently and empty the Deleted folder. | §3 | #24, [deleted-folder.md](../features/deleted-folder.md) | Met |
 | FR-23 | Files in the Deleted folder are removed automatically after 30 days, and the app says so. | §4 | #25, ADR 0012 | Met |

@@ -31,8 +31,8 @@ npm run dev                    # Vite on http://localhost:5173 (needs web/public
                                #   in-memory drive holds all state, so imports, moves, deletes and edits show everywhere;
                                #   mock-bucket requests via fetch, XMLHttpRequest and <img src> are all answered from it
                                #   (installS3FetchStub in src/playground/mockDrive.ts)
-                               #   &access=read | read%2Bpersonal | write | write%2Bpersonal%2Btrash: preview another
-                               #   access level (default: everything, including the Deleted folder)
+                               #   &access=read | read%2Bpersonal | write | write%2Bpersonal%2Btrash%2Barchive: preview another
+                               #   access level (default: everything, including the Deleted and Archived folders)
                                #   &count=fail: folder listings through the storage seam fail (fallback pager); Global/photos has 250 files
                                #   Global/linh/shopping list.txt (BOM + CRLF) is editable with Edit in the ⋮ menu
                                #   Archived/ has files in each state (Archived, Retrieving…, Available); a Retrieve
@@ -80,9 +80,9 @@ Full design: [`docs/architecture/system-design.md`](docs/architecture/system-des
 
 **IAM is the security boundary** (`infra/identity.tf`). The authenticated role allows only
 `Global/*` (everyone reads; writing needs the session tag `global_access` = `write`), the
-caller's own `Personal/${aws:PrincipalTag/email}/*` (needs `personal` = `yes`), the matching parts
-of `Archived/` (read like the original; writers archive, retrieve and unarchive; nobody lists
-`Archived/` itself) and `Deleted/` (writers may only `PutObject` into their part; `trash` = `yes`
+caller's own `Personal/${aws:PrincipalTag/email}/*` (needs `personal` = `yes`), `Archived/`
+(one folder: `archive` = `yes` lists and reads all of it; writers retrieve; archiving and unarchiving
+need write on the original place) and `Deleted/` (writers may only `PutObject` into their part; `trash` = `yes`
 lists, reads and purges). Tags come
 from ID-token claims the shared pre token generation trigger adds; a missing tag fails the condition,
 so the fallback is read-only. Folders are keyed by email
@@ -154,7 +154,7 @@ PR description.
 | Drive screen, look, sidebar, **+ New**, file list, drive host, drive storage | `web/src/driveHost/`, `web/src/fileList/`, `web/src/theme/`, `web/src/storage/`, `web/src/styles.css` | [drive-ui.md](docs/features/drive-ui.md), [`web/CLAUDE.md`](web/CLAUDE.md), ADR 0002, 0015 |
 | Upload, download, Copy, Move, Edit, pager | `web/src/move/`, `web/src/edit/`, `web/src/pagination/` | [global-drive.md](docs/features/global-drive.md) |
 | Delete, Restore, Deleted folder, auto-empty | `web/src/trash/`, `infra/foundation/files.tf` | [deleted-folder.md](docs/features/deleted-folder.md), ADR 0011, 0012 |
-| Archive, Retrieve, Unarchive, Archived folder | `web/src/archive/`, `infra/foundation/files.tf` | [archived-folder.md](docs/features/archived-folder.md), ADR 0022 |
+| Archive, Retrieve, Unarchive, Archived folder | `web/src/archive/`, `infra/foundation/files.tf` | [archived-folder.md](docs/features/archived-folder.md), ADR 0022, 0024 |
 | File preview | `web/src/preview/` | [file-preview.md](docs/features/file-preview.md) |
 | Import from Google Drive | `web/src/googleImport/` | [google-import.md](docs/features/google-import.md), ADR 0008 |
 | Buckets, versioning, lifecycle, storage classes | `infra/foundation/` | [storage-and-retention.md](docs/features/storage-and-retention.md), ADR 0004, 0013 |

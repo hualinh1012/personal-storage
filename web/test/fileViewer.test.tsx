@@ -60,7 +60,7 @@ describe("the open-file store", () => {
 });
 
 const email = "a@x.com";
-const access = { globalWrite: true, personal: true, trash: true };
+const access = { globalWrite: true, personal: true, trash: true, archive: true };
 const host: HostState = {
   email,
   access,

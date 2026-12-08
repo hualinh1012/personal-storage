@@ -86,11 +86,11 @@ account (`160767496912`). Family Drive only finds them by name and keeps its own
 | Drive screen, Storage Browser setup, top bar, sidebar, **+ New**, drive host and features | `web/src/pages/Drive.tsx`, `web/src/driveHost/`, `web/src/features.ts` | web | [drive-ui.md](../features/drive-ui.md) |
 | File list, look and layout | `web/src/fileList/`, `web/src/theme/`, `web/src/styles.css`, `web/src/pages/AuthCard.tsx` | web | [drive-ui.md](../features/drive-ui.md) |
 | Drive storage (every S3 call our features make) | `web/src/storage/` | web | [drive-ui.md](../features/drive-ui.md#drive-storage-39) |
-| Location policy: kinds, capabilities and Storage Browser permissions per location (the open folder, inside `Archived/`); Home (Global, own folder, Archived, Deleted); what each action needs (`shownWhere`, checked by the ⋮ menu); Restore's write check | `web/src/locationPolicy.ts` (`locationPolicy`, `shownWhere`, `hiddenHere`, `canWriteAt`, `driveLocation`, `listDriveLocations`, `archivedFolders`) | web | [personal-folders.md](../features/personal-folders.md) |
+| Location policy: kinds, capabilities and Storage Browser permissions per location (the open folder, inside `Archived/`); Home (Global, own folder, Archived, Deleted); what each action needs (`shownWhere`, checked by the ⋮ menu); Restore's write check | `web/src/locationPolicy.ts` (`locationPolicy`, `shownWhere`, `hiddenHere`, `canWriteAt`, `driveLocation`, `listDriveLocations`) | web | [personal-folders.md](../features/personal-folders.md) |
 | Pager with folder totals | `web/src/pagination/` | web | [global-drive.md](../features/global-drive.md) |
 | Move | `web/src/move/` | web | [global-drive.md](../features/global-drive.md) |
 | Delete → `Deleted/`, Restore, Delete permanently, Empty | `web/src/trash/` | web | [deleted-folder.md](../features/deleted-folder.md) |
-| Archive → `Archived/` (Deep Archive), Retrieve, Unarchive, status per file, the synthesized `Archived/` top level | `web/src/archive/` | web | [archived-folder.md](../features/archived-folder.md) |
+| Archive → `Archived/` (Deep Archive), Retrieve, Unarchive, status per file | `web/src/archive/` | web | [archived-folder.md](../features/archived-folder.md) |
 | Edit `.txt` files | `web/src/edit/` | web | [global-drive.md](../features/global-drive.md) |
 | File preview | `web/src/preview/` | web | [file-preview.md](../features/file-preview.md) |
 | Import from Google Drive | `web/src/googleImport/` | web | [google-import.md](../features/google-import.md) |
@@ -202,15 +202,16 @@ flowchart TB
   Whoever can change `aws-shared-infra` or its SSM values decides who signs in and which role and
   tags they get: it is part of Family Drive's trust base.
 - **What they can do:** the authenticated role's statements use `s3:prefix` and
-  `aws:PrincipalTag/email`, `global_access`, `personal`, `trash`. A missing tag fails closed (read-only
+  `aws:PrincipalTag/email`, `global_access`, `personal`, `trash`, `archive`. A missing tag fails closed (read-only
   `Global/`). Full table: [auth-and-access.md §3](../features/auth-and-access.md#the-authenticated-roles-statements).
 - **Personal folders** are keyed by the `email` tag ([ADR 0009](../adr/0009-personal-folders-keyed-by-email.md)).
 - **Deleted folder:** writers may write into their part of `Deleted/`; only `trash` reads or purges it
   ([ADR 0011](../adr/0011-delete-moves-to-a-deleted-folder.md)).
-- **Archived folder:** everyone reads `Archived/Global/` and their own `Archived/Personal/<email>/`;
-  writers archive into, retrieve (`s3:RestoreObject`) and unarchive from the parts they can write.
-  Nobody may list `Archived/` itself (it would reveal everyone's email), so the app draws that level
-  ([ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md)).
+- **Archived folder:** one folder; people with the `archive` tag list and read all of `Archived/`,
+  including files archived from others' personal folders. With it, writers retrieve
+  (`s3:RestoreObject`) anything, and archive into and unarchive from the parts whose original place
+  they can write ([ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md),
+  [ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md)).
 - **Transport and hosting:** HTTPS everywhere; the foundation buckets deny non-TLS requests; the web
   bucket is private behind CloudFront OAC; CloudFront adds the security headers, a Content Security
   Policy with exact hosts (report-only until `csp_enforce`, #55) and a `Permissions-Policy`.

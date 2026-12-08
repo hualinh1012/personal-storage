@@ -45,7 +45,7 @@ describe("selectionActions", () => {
 describe("withPolicy", () => {
   it("hides our actions where the open folder's policy lacks what they need, and leaves the rest", () => {
     const state = { items: [{ actionType: "download" }, { actionType: "retrieve" }, { actionType: "move", isHidden: true }] };
-    const needs = { retrieve: "manageArchived" as const, move: "move" as const };
+    const needs = { retrieve: "retrieve" as const, move: "move" as const };
     const hidden = (prefix: string) =>
       withPolicy(state, needs, locationPolicy(access, email, prefix)).items.filter((i) => i.isHidden).map((i) => i.actionType);
     expect(hidden("Archived/Global/")).toEqual(["move"]);
@@ -55,7 +55,7 @@ describe("withPolicy", () => {
 });
 
 const email = "a@x.com";
-const access = { globalWrite: true, personal: true, trash: true };
+const access = { globalWrite: true, personal: true, trash: true, archive: true };
 function hostAt(prefix: string | null, actionType?: string): HostState {
   return {
     email,
@@ -209,7 +209,7 @@ describe("FileTable, ActionsMenu and Breadcrumb", () => {
     render(hostAt("Global/"), <StatusMessage {...empty} />);
     expect(container.querySelector(".list-state")?.textContent).toContain("This folder is empty.");
     expect(container.textContent).toContain("+ New");
-    render({ ...hostAt("Global/"), policy: locationPolicy({ globalWrite: false, personal: false, trash: false }, email, "Global/") }, <StatusMessage {...empty} />);
+    render({ ...hostAt("Global/"), policy: locationPolicy({ globalWrite: false, personal: false, trash: false, archive: false }, email, "Global/") }, <StatusMessage {...empty} />);
     expect(container.textContent).not.toContain("+ New");
   });
 

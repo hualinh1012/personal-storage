@@ -172,75 +172,72 @@ data "aws_iam_policy_document" "authenticated" {
     }
   }
 
-  # Archived folder (ADR 0022, issue #127): Archive copies a file to
-  # Archived/<its original path> in Deep Archive and deletes the original.
-  # Archived/Global/ is readable by everyone who reads Global/; writers there
-  # archive into it, retrieve (RestoreObject) and unarchive (copy back, then
-  # remove every version of the archived key). Nobody lists Archived/ itself:
-  # the app draws its top level, so no one sees others' personal emails.
+  # Archived folder (ADR 0022, issue #208): one folder. Archive copies a file
+  # to Archived/<its original path> in Deep Archive and deletes the original.
+  # Everyone whose `archive` tag is "yes" lists and reads all of Archived/,
+  # wherever its files came from (including other people's personal folders).
+  # With `archive`, writers retrieve anything; archiving into and unarchiving out
+  # of a part (copy in or back, then remove every version of the archived key)
+  # need write on the original place, so a personal part only by its owner.
   statement {
-    sid       = "ListArchivedSharedFolder"
-    actions   = ["s3:ListBucket"]
-    resources = [data.aws_s3_bucket.files.arn]
-
-    condition {
-      test     = "StringLike"
-      variable = "s3:prefix"
-      values   = ["Archived/Global/", "Archived/Global/*"]
-    }
-  }
-
-  statement {
-    sid       = "ReadArchivedSharedObjects"
-    actions   = ["s3:GetObject"]
-    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
-  }
-
-  statement {
-    sid       = "ListArchivedSharedVersions"
-    actions   = ["s3:ListBucketVersions"]
-    resources = [data.aws_s3_bucket.files.arn]
-
-    condition {
-      test     = "StringLike"
-      variable = "s3:prefix"
-      values   = ["Archived/Global/", "Archived/Global/*"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalTag/global_access"
-      values   = ["write"]
-    }
-  }
-
-  statement {
-    sid = "ManageArchivedSharedObjects"
-    actions = [
-      "s3:PutObject",
-      "s3:RestoreObject",
-      "s3:DeleteObject",
-      "s3:DeleteObjectVersion",
-    ]
-    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:PrincipalTag/global_access"
-      values   = ["write"]
-    }
-  }
-
-  # The owner's own archived part, with the personal folder's `personal` tag.
-  statement {
-    sid       = "ListOwnArchivedFolder"
+    sid       = "ListArchivedFolder"
     actions   = ["s3:ListBucket", "s3:ListBucketVersions"]
     resources = [data.aws_s3_bucket.files.arn]
 
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["Archived/Personal/$${aws:PrincipalTag/email}/", "Archived/Personal/$${aws:PrincipalTag/email}/*"]
+      values   = ["Archived/", "Archived/*"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
+  }
+
+  statement {
+    sid       = "ReadArchivedObjects"
+    actions   = ["s3:GetObject"]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
+  }
+
+  # Retrieve: for writers of the shared drive or of a personal folder (two
+  # statements, since all of one statement's conditions must hold).
+  statement {
+    sid       = "RetrieveArchivedObjectsAsSharedWriter"
+    actions   = ["s3:RestoreObject"]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/global_access"
+      values   = ["write"]
+    }
+  }
+
+  statement {
+    sid       = "RetrieveArchivedObjectsAsPersonalOwner"
+    actions   = ["s3:RestoreObject"]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
     }
 
     condition {
@@ -251,15 +248,41 @@ data "aws_iam_policy_document" "authenticated" {
   }
 
   statement {
+    sid = "ManageArchivedSharedObjects"
+    actions = [
+      "s3:PutObject",
+      "s3:DeleteObject",
+      "s3:DeleteObjectVersion",
+    ]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/global_access"
+      values   = ["write"]
+    }
+  }
+
+  statement {
     sid = "ManageOwnArchivedObjects"
     actions = [
-      "s3:GetObject",
       "s3:PutObject",
-      "s3:RestoreObject",
       "s3:DeleteObject",
       "s3:DeleteObjectVersion",
     ]
     resources = ["${data.aws_s3_bucket.files.arn}/Archived/Personal/$${aws:PrincipalTag/email}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
 
     condition {
       test     = "StringEquals"

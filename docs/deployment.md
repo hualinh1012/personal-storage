@@ -257,17 +257,19 @@ Run after a deploy, ideally in a private window.
   - The same lifecycle listing has `intelligent-tiering-global` and `intelligent-tiering-personal` (transition to `INTELLIGENT_TIERING` at 0 days, prefixes `Global/` and `Personal/`), and nothing transitions `Deleted/`.
   - `aws s3api list-bucket-intelligent-tiering-configurations --bucket family-drive-files-160767496912` lists none: no archive tiers.
   - A day or two after the foundation apply, `aws s3api head-object --bucket family-drive-files-160767496912 --key "Global/<a file over 128 KB>"` shows `"StorageClass": "INTELLIGENT_TIERING"`. Download, preview, Move and Copy that file; all work as before.
-- [ ] **Archived folder** (ADR 0022; apply the foundation before the app stack), signed in as someone with `write` + personal:
-  - Home lists `Archived/`; opening it shows `Global/` and `Personal/<your email>/` only, with the note about retrieval time above the list.
+- [ ] **Archived folder** (ADR 0022, 0024; apply `aws-shared-infra` and the foundation before the app stack), signed in as someone with `write` + personal + `archive`:
+  - Home lists `Archived/`; opening it lists what S3 holds there (`Global/`, and `Personal/` with every person's archived files), with the note about retrieval time above the list.
+  - Archive a file from your personal folder: the confirmation warns that everyone who can open Archived will see it. Signed in as another person with `archive`, it shows under `Archived/Personal/<your email>/`, where they can Retrieve it but Unarchive doesn't show.
   - Archive a small file and a folder in `Global/` (confirm first): they disappear and appear under `Archived/Global/…` at the same path, with the status **Archived**. `aws s3api head-object --bucket family-drive-files-160767496912 --key "Archived/Global/<file>"` shows `"StorageClass": "DEEP_ARCHIVE"`.
   - Archive a file whose name is already in `Archived/` at that path: it's refused with "already archived" and nothing moves.
   - The archived file can't be opened or downloaded, and Unarchive is refused with "Retrieve it first".
   - Retrieve it (confirm first): the status becomes **Retrieving…**; `head-object` shows `"Restore": "ongoing-request=\"true\""`. Up to 48 hours later it shows **Available until …**, and it opens and downloads.
   - Unarchive it: it's back in `Global/` and gone from `Archived/`; `aws s3api list-object-versions --bucket family-drive-files-160767496912 --prefix "Archived/Global/<file>"` lists no version of it.
   - The lifecycle listing has `deep-archive-archived-folder` (transition to `DEEP_ARCHIVE` at 0 days, prefix `Archived/`).
-  - Signed in as someone with `read` only: `Archived/Global/` lists, with Download as the only action; a direct `list` of `Archived/` itself fails with AccessDenied, for everyone.
+  - Signed in as someone with `read` and `archive` only: all of `Archived/` lists, with Download as the only action.
+  - Signed in as someone without `archive`: Home doesn't list `Archived/`, Archive doesn't show, and a direct `list` of `Archived/` fails with AccessDenied.
 - [ ] Signed in as someone with write access but no `trash`: Delete still works, Home doesn't list `Deleted/`, and a direct list of `Deleted/` (e.g. `list` from `aws-amplify/storage` in the console) fails with AccessDenied.
-- [ ] **Home** lists `Global/`, `Personal/<your email>/` and `Archived/` (and `Deleted/` with `trash`), nothing else. In your personal folder, upload, preview, download, move a file into a subfolder and delete it.
+- [ ] **Home** lists `Global/`, `Personal/<your email>/` (and `Archived/` with `archive`, `Deleted/` with `trash`), nothing else. In your personal folder, upload, preview, download, move a file into a subfolder and delete it.
 - [ ] Signed in as A, a direct request for B's folder is denied: in the browser console on the drive, a list of `Personal/<B's email>/` (e.g. with the `list` API from `aws-amplify/storage`) fails with AccessDenied. Or check the role with the IAM policy simulator, setting the `aws:PrincipalTag/email` context key.
 - [ ] Import from Google Drive while your personal folder is open: the files land there.
 - [ ] **Access levels**, with `access` set to A = `write` + personal, B = `read`, C = `read` + personal:

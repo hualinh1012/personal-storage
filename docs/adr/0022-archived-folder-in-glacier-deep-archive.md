@@ -22,6 +22,10 @@ The browser calls `RestoreObject` with the person's own credentials. The status 
 
 ## Who can do what
 
+> **Superseded by [ADR 0024](0024-one-archived-folder-behind-an-archive-flag.md)** (issue #208): one
+> Archived folder, seen in full by everyone with the `archive` flag. The rules below are how it
+> worked before.
+
 - Readers of the shared drive see `Archived/Global/`. Owners with the `personal` flag see their own `Archived/Personal/<email>/`.
 - Archive, Retrieve and Unarchive need write on the original location: `global_access` = `write`, or `personal` = `yes` for one's own folder.
 - There is no new access flag and no new SSM key ([ADR 0010](0010-per-person-access-levels-in-ssm.md)).

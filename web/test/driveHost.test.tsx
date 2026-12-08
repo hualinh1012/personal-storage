@@ -15,7 +15,7 @@ import type { BrowserInput, BrowserParts, BrowserProps, CreateBrowser } from "..
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const access: Access = { globalWrite: true, personal: true, trash: true };
+const access: Access = { globalWrite: true, personal: true, trash: true, archive: true };
 const list: ListHandler = async () => ({ items: [] });
 
 describe("composeFeatures", () => {
@@ -211,20 +211,22 @@ describe("DriveView", () => {
     expect(opened.defaultValue.location).toMatchObject({ id: "Personal", prefix: "Personal/a@x.com/" });
     expect(sidebarItem("My files")!.getAttribute("aria-current")).toBe("page");
 
-    // Read-only people see the shared drive and its archived part.
-    act(() => root.render(<DriveView email="a@x.com" access={{ globalWrite: false, personal: false, trash: false }} bucket="b" setup={{ config: {} as never, listLocationItems: list }} features={[]} createBrowser={create} />));
+    // Read-only people see only the shared drive; Archived needs the archive flag (#208).
+    act(() => root.render(<DriveView email="a@x.com" access={{ globalWrite: false, personal: false, trash: false, archive: false }} bucket="b" setup={{ config: {} as never, listLocationItems: list }} features={[]} createBrowser={create} />));
+    expect(container.querySelectorAll(".sidebar__item")).toHaveLength(1);
+    act(() => root.render(<DriveView email="a@x.com" access={{ globalWrite: false, personal: false, trash: false, archive: true }} bucket="b" setup={{ config: {} as never, listLocationItems: list }} features={[]} createBrowser={create} />));
     expect(container.querySelectorAll(".sidebar__item")).toHaveLength(2);
   });
 
   it("disables New in a read-only location and leaves it out for people who can't write anywhere", () => {
     const { create, record } = fakeBrowser();
     const feature: DriveFeature = { name: "thing", newMenu: [{ label: "Do thing", icon: "add", actionType: "thing" }] };
-    const sharedReadOnly: Access = { globalWrite: false, personal: true, trash: false };
+    const sharedReadOnly: Access = { globalWrite: false, personal: true, trash: false, archive: false };
     act(() => root.render(<DriveView email="a@x.com" access={sharedReadOnly} bucket="b" setup={{ config: {} as never, listLocationItems: list }} features={[feature]} createBrowser={create} />));
     act(() => record.navigate("Global/photos/"));
     expect(newButton()!.disabled).toBe(true);
 
-    const readOnly: Access = { globalWrite: false, personal: false, trash: false };
+    const readOnly: Access = { globalWrite: false, personal: false, trash: false, archive: false };
     act(() => root.render(<DriveView email="a@x.com" access={readOnly} bucket="b" setup={{ config: {} as never, listLocationItems: list }} features={[feature]} createBrowser={create} />));
     expect(newButton()).toBeNull();
   });
