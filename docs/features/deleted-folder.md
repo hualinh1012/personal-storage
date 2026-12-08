@@ -100,12 +100,12 @@ From `aws_iam_role_policy.authenticated` in `infra/identity.tf`:
 | Sid | Actions | Resource | Condition | Needed for |
 |---|---|---|---|---|
 | `WriteDriveObjects` | `s3:PutObject`, `s3:DeleteObject`, … | `Global/*` | `global_access` = `write` | Delete's removal of the original; Restore's copy back into `Global/` |
-| `ManageOwnPersonalObjects` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, … | `Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | the same in your own folder |
-| `ReadDriveObjects` | `s3:GetObject` | `Global/*` | none | the copy source when deleting from `Global/` |
+| `ManageOwnPersonalObjects` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, … | `Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | the same in your own folder, plus the copy source and Restore's existence check there |
+| `ReadDriveObjects` | `s3:GetObject` | `Global/*` | none | the copy source when deleting from `Global/`; Restore's existence check (`HeadObject` on the original key) |
 | `MoveSharedFilesToDeleted` | `s3:PutObject` | `Deleted/Global/*` | `global_access` = `write` | Delete's copy into `Deleted/` from `Global/` |
 | `MoveOwnPersonalFilesToDeleted` | `s3:PutObject` | `Deleted/Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | Delete's copy from your own folder |
 | `ListDeletedFolder` | `s3:ListBucket`, `s3:ListBucketVersions` | the bucket | `s3:prefix` like `Deleted/`, `Deleted/*`; `trash` = `yes` | showing `Deleted/`, finding every version to purge |
-| `ManageDeletedObjects` | `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Deleted/*` | `trash` = `yes` | preview and download there, Restore's existence check and copy source, Delete permanently, Empty |
+| `ManageDeletedObjects` | `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Deleted/*` | `trash` = `yes` | preview and download there, Restore's copy source, Delete permanently, Empty |
 
 Writes into `Deleted/` mirror write access: nobody can drop files into another person's part.
 Nobody can list or read `Deleted/` without `trash`, not even what they deleted themselves.
@@ -283,13 +283,15 @@ Changing the retention: edit the variable, run the foundation pipeline, then the
 
 Foundation pipeline: `FoundationBuckets` (`s3:PutLifecycleConfiguration`, versioning) and
 `FoundationParameters` (writes `/family-drive/deleted_retention_days`). App pipeline:
-`ReadFoundationParams` reads it; `AppRoles` and `Cognito` (principal tag map) for the `trash` tag.
+`ReadFoundationParams` reads it; `AppRoles` writes the role policy. It needs no `Cognito`
+statement: the `trash` principal tag mapping lives in `aws-shared-infra`
+([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)).
 
 ### Service configuration as deployed
 
 - Versioning `Enabled` on the files bucket.
 - Lifecycle as in §2; `Deleted/` has no transition.
-- Tag mapping includes `trash` = `trash`.
+- The shared identity pool's tag mapping (in `aws-shared-infra`) includes `trash` = `trash`.
 - CORS on the files bucket allows the SDK's requests (`GET`, `PUT`, `DELETE`, `HEAD`) from the site.
 
 ### Limits and quotas

@@ -225,6 +225,10 @@ sequenceDiagram
     Note over S3: about 48 hours later: x-amz-restore ongoing-request="false", expiry-date=…
 ```
 
+"In deep storage" means storage class `DEEP_ARCHIVE` or `GLACIER`: Retrieve accepts both, though
+Archive only ever writes `DEEP_ARCHIVE`. Folders have nothing to retrieve; their placeholders are
+left alone.
+
 ### Unarchive
 
 ```mermaid
@@ -249,8 +253,17 @@ sequenceDiagram
             end
         end
     end
+    opt folder and every file unarchived
+        U->>S3: DeleteObject each folder placeholder (errors ignored)
+    end
     U-->>UV: N items unarchived, M not, with reasons
 ```
+
+- "Not available" applies only to `DEEP_ARCHIVE` and `GLACIER` objects that aren't retrieved. An
+  object under `Archived/` in any other class (one the backstop rule hasn't moved yet) is
+  unarchived without the "retrieve first" check.
+- As with Archive, folder placeholders under a selected folder are removed once every file under
+  it is back, so the empty folder disappears from `Archived/`.
 
 ## 5. Code map
 
