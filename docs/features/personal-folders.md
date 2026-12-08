@@ -14,8 +14,13 @@ Keep this file in step with the code: change it in the same PR as any change to 
   `Global/` (and `Deleted/` if they manage it). Its prefix is `Personal/<their email>/`.
 - In their folder they can do everything the shared drive offers a writer, whatever their
   `global` level: upload, create folders, download, preview, Copy, Move, Edit, Delete (to
-  `Deleted/`) and Import from Google Drive (the import calls it "My files").
-- Nobody else can open it from the app, and Home never lists other people's folders.
+  `Deleted/`) and Import from Google Drive (the import calls it "My files"). With the `archive`
+  flag too, they also Archive, Retrieve and Unarchive.
+- Nobody else can open the folder from the app, and Home never lists other people's folders. Two
+  things leave it, though: Delete puts a file in `Deleted/Personal/<email>/`, which trash managers
+  see, and Archive puts it in `Archived/Personal/<email>/`, which **everyone with `archive` can list
+  and read**, with the owner's email in the path. Archive's confirmation says so. Only the owner
+  can unarchive it back ([ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md)).
 - Copy and Move stay inside the folder: there is no moving files between a personal folder and
   the shared drive.
 - The AWS account owner can still see every folder in the S3 console; the privacy is an app
@@ -43,8 +48,9 @@ Bucket `family-drive-files-<account>` (retained foundation stack, `infra/foundat
 ### Why the key is the email
 
 The folder name is the `email` principal tag rather than the Identity Pool identity ID (Amplify's
-usual `{entity_id}` paths). The Identity Pool lives in the disposable app stack, so identity IDs
-change whenever the stack is recreated and ID-keyed folders would be orphaned. The email
+usual `{entity_id}` paths). The Identity Pool is the shared one in `aws-shared-infra`'s root
+stack, which Family Drive finds by name (`infra/shared_signin.tf`). Identity IDs change whenever
+that stack is recreated, so ID-keyed folders would be orphaned. The email
 survives that, matches the allowlist and is readable in the console
 ([ADR 0009](../adr/0009-personal-folders-keyed-by-email.md)).
 
@@ -82,6 +88,12 @@ for `Personal/` itself, matches nothing and S3 returns `AccessDenied`, whatever 
 People with `trash` = `yes` can list, read and purge `Deleted/Personal/<anyone>/` through the
 `Deleted/` statements, so trash managers see files deleted from everyone's folders (accepted by
 the owner in ADR 0011). They can't restore into someone else's folder: they have no write there.
+
+People with `archive` = `yes` can list and read all of `Archived/`, including
+`Archived/Personal/<anyone>/`, and writers among them can retrieve any of it
+([archived-folder.md](archived-folder.md#iam-statements)). Only `ManageOwnArchivedObjects`
+(`Archived/Personal/${aws:PrincipalTag/email}/*`) and `ManageOwnPersonalObjects` let a file go back,
+so only the owner can unarchive it.
 
 ### What the UI hides versus what IAM enforces
 
@@ -206,13 +218,14 @@ tags are set once per credential exchange (`GetCredentialsForIdentity` →
 
 ### IAM for the pipeline
 
-`ci/iam/app-pipeline-identity-policy.json`: `CognitoOwnIdentityPool` / `CognitoIdentityPoolRead` with
-`cognito-identity:SetPrincipalTagAttributeMap` and `GetPrincipalTagAttributeMap` (the tag mapping), `AppRoles` (the role policy). A policy from
-before personal folders lacks the two tag-map actions and fails with `AccessDenied`.
+`ci/iam/app-pipeline-identity-policy.json`: `SharedSignInRead`, `SharedUserPoolRead` and
+`SharedIdentityPoolRead` (read-only lookups of the shared sign-in) and the `AppRoles*` statements
+(the role and its policy). The pipeline doesn't touch the tag mapping: it is `principal_tags` in
+`aws-shared-infra` ([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)).
 
 ### Service configuration as deployed
 
-- Tag mapping `email` = `email`, `personal` = `personal` (with `global_access`, `trash`), for the
+- Tag mapping `email` = `email`, `personal` = `personal` (with `global_access`, `trash`, `archive`), for the
   user pool provider `cognito-idp.ap-southeast-1.amazonaws.com/<pool id>`, `use_defaults = false`.
 - Trust policy allows `sts:AssumeRoleWithWebIdentity` and `sts:TagSession`.
 - `ListBucket` statements use `StringLike` on `s3:prefix`; object statements use the policy
@@ -229,7 +242,8 @@ before personal folders lacks the two tag-map actions and fails with `AccessDeni
 
 ### Observability
 
-- `AccessDenied` in your own folder: the tag mapping is missing (app stack not re-applied), the
+- `AccessDenied` in your own folder: the tag mapping is missing (`personal` or `email` not in
+  `principal_tags` in `aws-shared-infra`), the
   `personal` claim isn't `yes` yet (no token refresh since the change), or the email claim has
   capitals.
 - `AccessDenied` on someone else's folder: expected.
@@ -317,10 +331,11 @@ Versioning keeps the removed files as noncurrent versions for 30 days.
 |---|---|
 | Person removed from the allowlist | Their folder stays in S3, unreachable from the app. Re-adding the same email brings it back as it was. Their files in `Deleted/Personal/<email>/` are auto-emptied after 30 days. |
 | `personal` turned off | Folder hidden on Home and refused by IAM after their next token refresh; files stay. Turning it back on restores access. |
-| App stack destroyed and rebuilt | New Identity Pool and user pool, same emails, so every folder is still there. |
+| App stack destroyed and rebuilt | Sign-in isn't touched; every folder is still there. |
+| `aws-shared-infra`'s root stack rebuilt | New identity pool and user pool, same emails, so every folder is still there. |
 | Email changes (new Google account) | It's a different folder; move the files in the console. |
 | Email claim with capitals | `AccessDenied` in their own folder. |
-| Tag mapping missing (app stack not re-applied) | No `email`/`personal` tags: folder refused. |
+| Tag missing from `principal_tags` in `aws-shared-infra` | No `email`/`personal` tag: folder refused. Add it there and apply that stack. |
 | Trash manager restores a file from another person's folder | Refused before trying: "It was in `<email>`'s personal folder, which only they can write to." |
 | Copy or Move to the shared drive | Not offered; download and upload instead (a writer only). |
 
@@ -345,5 +360,7 @@ Failure messages for upload, Move, Delete and Edit are the shared drive's
 - [ADR 0009](../adr/0009-personal-folders-keyed-by-email.md): personal folders keyed by email, enforced with principal tags.
 - [ADR 0010](../adr/0010-per-person-access-levels-in-ssm.md): the `personal` flag.
 - [ADR 0011](../adr/0011-delete-moves-to-a-deleted-folder.md): Delete into `Deleted/Personal/<email>/`, trash managers see it.
+- [ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md): the identity pool and tag mapping move to `aws-shared-infra`.
+- [ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md): Archive into `Archived/Personal/<email>/`, everyone with `archive` sees it, only the owner unarchives.
 - [ADR 0001](../adr/0001-no-backend-browser-talks-to-s3.md), [ADR 0004](../adr/0004-retained-foundation-and-disposable-app-stack.md): no backend; disposable app stack (why not identity IDs).
 - Tickets: #14 (personal folders), #15 (access levels), #24 (Deleted folder), #28 (this doc).
