@@ -95,7 +95,7 @@ account (`160767496912`). Family Drive only finds them by name and keeps its own
 | File preview | `web/src/preview/` | web | [file-preview.md](../features/file-preview.md) |
 | Import from Google Drive | `web/src/googleImport/` | web | [google-import.md](../features/google-import.md) |
 | Dev playground (mock S3/Google, not deployed) | `web/playground.html`, `web/src/playground/` | web | each feature doc's Testing section |
-| PWA manifest and icons | `web/public/manifest.webmanifest`, `web/public/icons/`, `web/index.html` | web | [ADR 0007](../adr/0007-pwa-without-offline-cache.md) |
+| PWA manifest and icons | `web/public/manifest.webmanifest`, `web/public/icons/`, `web/index.html`, `web/scripts/make-icons.mjs` | web | [ADR 0007](../adr/0007-pwa-without-offline-cache.md) |
 | Shared sign-in: user pool, Google IdP, domain, app client `family-drive`, allowlist triggers, identity pool, tag mapping | `aws-shared-infra/` (`cognito.tf`, `triggers.tf`, `identity_pool.tf`); Family Drive's access mapper `functions/cognito-triggers/src/apps/familyDrive.ts` | aws-shared-infra | [auth-and-access.md](../features/auth-and-access.md) |
 | Shared sign-in lookups, callback URL check | `infra/shared_signin.tf` | `infra/` | [auth-and-access.md](../features/auth-and-access.md) |
 | Authenticated role and its S3 policy | `infra/identity.tf` | `infra/` | [auth-and-access.md](../features/auth-and-access.md) |
@@ -139,13 +139,13 @@ sequenceDiagram
             L-->>C: ACCESS_DENIED
             C-->>SPA: redirect ?error_description=…ACCESS_DENIED → access-denied page
         else allowed
-            L-->>C: claims global_access, personal, trash
+            L-->>C: claims global_access, personal, trash, archive
             C-->>SPA: redirect ?code → tokens (localStorage)
         end
     end
     SPA->>SPA: currentUser(): email + access from the ID token
     SPA->>IP: GetId, GetCredentialsForIdentity (ID token)
-    IP-->>SPA: 1-hour credentials, session tags email/global_access/personal/trash
+    IP-->>SPA: 1-hour credentials, session tags email/global_access/personal/trash/archive
     SPA->>S3: ListObjectsV2 Prefix=Global/ (SigV4)
     S3-->>SPA: rows, allowed by IAM on prefix and tags
 ```
@@ -353,10 +353,10 @@ template's own inline policy shares, is too small for it). Adding a new AWS reso
 actions there and re-attaching **before** pushing. The pipelines don't update
 their own roles. Every IAM role the app stack creates carries the `family-drive-boundary` permissions
 boundary (foundation, #53), and the app pipeline can create or change a `family-drive-*` role only with it,
-so it can't make a role with more than S3 on the files bucket's three prefixes. On the shared sign-in it
+so it can't make a role with more than S3 on the files bucket's four prefixes. On the shared sign-in it
 has only read access (list and describe the user pools, app clients and identity pools). What the app pipeline can still do with family files: list their names (`FilesBucketCorsOnly`,
 #58), and read or write them through a role it creates or re-trusts inside that boundary. It can't make
-itself or anything else an administrator. Its other known weakness (unprotected `main`) is #52.
+itself or anything else an administrator.
 
 ### Caching on deploy
 
