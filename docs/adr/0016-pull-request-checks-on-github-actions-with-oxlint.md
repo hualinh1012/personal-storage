@@ -1,5 +1,7 @@
 # Pull-request checks on GitHub Actions, linted with oxlint
 
+> Amended 2026-12-08: the deploy script `ci/pipeline.sh` is now `ci/apply-app.sh`.
+>
 > Partly superseded by [ADR 0017](0017-github-actions-starts-codepipeline-with-oidc.md): GitHub Actions now
 > starts the CodePipelines (with OIDC), and `ci.yml` runs on push to `main` only as part of `deploy.yml`.
 > `ci.yml` itself still has no AWS access.

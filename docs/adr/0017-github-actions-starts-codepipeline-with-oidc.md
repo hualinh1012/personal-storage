@@ -1,5 +1,7 @@
 # GitHub Actions starts the CodePipelines, signed in with OIDC
 
+> Amended 2026-12-08: the deploy pipeline runs `ci/apply-app.sh`, which replaced `ci/pipeline.sh`.
+
 Amended by [0021](0021-deploys-run-only-by-hand.md): `deploy.yml` runs only by hand, never on a push to `main`.
 
 Until now CodePipeline decided when to deploy. A push to `main` started the pipelines directly, whether or not

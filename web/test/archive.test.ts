@@ -23,8 +23,6 @@ function fakeOps(memory: MemoryDriveStorage, fail: Partial<Record<keyof ArchiveO
     listKeys: guarded("listKeys", memory.listKeys),
     archiveStatus: guarded("archiveStatus", memory.archiveStatus),
     retrieve: guarded("retrieve", memory.retrieve),
-    listVersions: guarded("listVersions", memory.listVersions),
-    removeVersion: guarded("removeVersion", memory.removeVersion),
   } satisfies ArchiveOps;
   return { ops, calls };
 }
@@ -209,13 +207,24 @@ describe("unarchive (#132)", () => {
     );
   const writer = canWriteAt({ globalWrite: true, personal: true, trash: false, archive: false }, "me@x.com");
 
-  it("copies a retrieved file back, in STANDARD, then removes every version of the archived key", async () => {
+  it("copies a retrieved file back, in STANDARD, then deletes the archived key", async () => {
     const memory = drive();
     const { ops, calls } = fakeOps(memory);
     expect(await unarchive("Archived/Global/a.jpg", ops, writer)).toEqual({ status: "COMPLETE" });
-    expect(calls.indexOf('copy ["Archived/Global/a.jpg","Global/a.jpg"]')).toBeLessThan(calls.findIndex((c) => c.startsWith("removeVersion")));
+    expect(calls.indexOf('copy ["Archived/Global/a.jpg","Global/a.jpg"]')).toBeLessThan(calls.indexOf('remove "Archived/Global/a.jpg"'));
     expect((await memory.archiveStatus("Global/a.jpg")).storageClass).toBe("STANDARD");
-    expect((await memory.listVersions("Archived/Global/a.jpg")).filter((v) => v.key === "Archived/Global/a.jpg")).toEqual([]);
+    expect(await memory.exists("Archived/Global/a.jpg")).toBe(false);
+  });
+
+  it("leaves the archived version noncurrent behind a delete marker, for the 30-day rule to remove", async () => {
+    const memory = drive();
+    const { ops } = fakeOps(memory);
+    expect(await unarchive("Archived/Global/a.jpg", ops, writer)).toEqual({ status: "COMPLETE" });
+    const versions = (await memory.listVersions("Archived/Global/a.jpg")).filter((v) => v.key === "Archived/Global/a.jpg");
+    expect(versions.map(({ isLatest, deleteMarker }) => ({ isLatest, deleteMarker }))).toEqual([
+      { isLatest: true, deleteMarker: true },
+      { isLatest: false, deleteMarker: false },
+    ]);
   });
 
   it("refuses a file that isn't retrieved yet", async () => {
@@ -262,10 +271,10 @@ describe("unarchive (#132)", () => {
 
   it("says the file is in both places when the archived copy can't be removed", async () => {
     const memory = drive();
-    const { ops } = fakeOps(memory, { removeVersion: () => true });
+    const { ops } = fakeOps(memory, { remove: () => true });
     expect(await unarchive("Archived/Global/a.jpg", ops, writer)).toEqual({
       status: "FAILED",
-      message: "Unarchived, but couldn't be removed from Archived (removeVersion denied), so it's in both places.",
+      message: "Unarchived, but couldn't be removed from Archived (remove denied), so it's in both places.",
     });
   });
 

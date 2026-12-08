@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { idOfItem, keyOfItem } from "./storageBrowser";
 
 /**
  * The data of a Storage Browser view's tasks, as an array that keeps its
@@ -12,7 +13,7 @@ export function useStableItems<T extends { data: unknown }>(tasks: readonly T[])
   const ref = useRef<{ key: string; items: unknown[] }>({ key: "", items: [] });
   const items = tasks.map((t) => t.data);
   // Both: Copy's tasks keep their id but change key when the destination changes.
-  const key = items.map((d) => `${(d as { id?: string }).id ?? ""}|${(d as { key?: string }).key ?? ""}`).join("\n");
+  const key = items.map((d) => `${idOfItem(d) ?? ""}|${keyOfItem(d) ?? ""}`).join("\n");
   // Reading and writing the ref while rendering is the point: the array must
   // keep its identity across renders without a re-render to store it, or
   // useAction resets and loops (see above). Allowed on purpose (#84).

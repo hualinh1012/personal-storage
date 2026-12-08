@@ -185,6 +185,26 @@ test('percent-encoded link targets are decoded before they are checked', () => {
   assert.deepEqual(checkDocsIndex(root), []);
 });
 
+test('a link to an empty or whitespace-only file is reported; a folder link is not', () => {
+  const root = tree(
+    cleanFiles({
+      'docs/README.md':
+        '# Docs\n\n- [adr](adr/README.md)\n- [baseline](baseline/README.md)\n- [blank](blank.md)\n- [folder](baseline/)\n',
+      'docs/baseline/README.md': '',
+      'docs/blank.md': ' \n\t\r\n',
+    }),
+  );
+  assert.deepEqual(checkDocsIndex(root), [
+    'docs/README.md:4: link to empty file baseline/README.md',
+    'docs/README.md:5: link to empty file blank.md',
+  ]);
+});
+
+test('an empty ADR file is reported through its row', () => {
+  const root = tree(cleanFiles({ 'docs/adr/0002-second.md': '' }));
+  assert.deepEqual(checkDocsIndex(root), ['docs/adr/README.md:6: link to empty file 0002-second.md']);
+});
+
 test('several faults in one tree are all reported', () => {
   const root = tree(
     cleanFiles({

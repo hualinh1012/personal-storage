@@ -28,15 +28,17 @@ allowlist or access levels.
   `?view=landing` and `?view=denied`.
 - Once in, the account button (the email's initial) at the right of the top bar opens a menu
   with the person's email and **Sign out**.
-- Each person has an **access level**. It is three independent settings:
+- Each person has an **access level**. It is four independent settings:
 
   | Setting | Values | What the person sees and can do |
   |---|---|---|
   | `global` | `read` / `write` | `read`: browse, preview and download the shared drive (`Global/`). `write`: also upload, create folders, delete (to `Deleted/`), move and import from Google Drive there. |
   | `personal` | `true` / `false` | `true`: Home lists their own private folder `Personal/<email>/`, fully writable by them. |
   | `trash` | `true` / `false` | `true`: Home lists the `Deleted/` folder, where they restore, delete permanently and empty it. |
+  | `archive` | `true` / `false` | `true`: Home lists the `Archived/` folder, all of it (files archived from the shared drive and from everyone's personal folder). Where they can write, they also archive, retrieve and unarchive ([ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md)). |
 
-  An allowlisted person with no entry gets `read`, no personal folder and no Deleted folder.
+  An allowlisted person with no entry gets `read`, no personal folder, no Deleted folder and no
+  Archived folder.
 - Removing someone from the allowlist, or changing their access level, takes effect at their
   next token refresh or sign-in: within about 2 hours, or at once if they sign out and in again.
   No deploy is needed: the triggers read SSM every time.
@@ -52,6 +54,7 @@ Sign-in itself stores nothing in S3. Access levels decide which prefixes of the 
 | `Personal/<email>/` | Only the person whose `email` tag is `<email>`, and only with `personal` = `yes`. |
 | `Deleted/Global/`, `Deleted/Personal/<email>/` | Writers of the matching source prefix may put objects (Delete moves files here) but not list or read. |
 | `Deleted/` | Only `trash` = `yes`: list, read, delete, every version. |
+| `Archived/` (keys `Archived/<original key>`) | Only `archive` = `yes`: list and read all of it. With it, writers (`global_access` = `write` or `personal` = `yes`) retrieve anything; archiving into and unarchiving out of `Archived/Global/` needs `global_access` = `write`, and `Archived/Personal/<email>/` needs `personal` = `yes` and that `email`. |
 | Anything else (bucket root, other people's folders) | Nobody, from the app. |
 
 `<email>` is lower case: `personalPrefix()` lower-cases it, and IAM compares it
@@ -131,11 +134,19 @@ accepts it is applied, or every Family Drive sign-in fails.
 | `MoveOwnPersonalFilesToDeleted` | `s3:PutObject` | `Deleted/Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | Delete in your own folder |
 | `ListDeletedFolder` | `s3:ListBucket`, `s3:ListBucketVersions` | bucket | `s3:prefix` like `Deleted/`, `Deleted/*`, and `trash` = `yes` | Showing `Deleted/`, finding every version to purge |
 | `ManageDeletedObjects` | `s3:GetObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Deleted/*` | `trash` = `yes` | Restore, Delete permanently, Empty Deleted |
+| `ListArchivedFolder` | `s3:ListBucket` | bucket | `s3:prefix` like `Archived/`, `Archived/*`, and `archive` = `yes` | Showing all of `Archived/`, statuses, the folders Retrieve and Unarchive work on |
+| `ReadArchivedObjects` | `s3:GetObject` | `Archived/*` | `archive` = `yes` | Status and clash checks (`HeadObject`), download once retrieved, Unarchive's copy source |
+| `RetrieveArchivedObjectsAsSharedWriter` | `s3:RestoreObject` | `Archived/*` | `archive` = `yes`, `global_access` = `write` | Retrieve |
+| `RetrieveArchivedObjectsAsPersonalOwner` | `s3:RestoreObject` | `Archived/*` | `archive` = `yes`, `personal` = `yes` | Retrieve |
+| `ManageArchivedSharedObjects` | `s3:PutObject`, `s3:DeleteObject` | `Archived/Global/*` | `archive` = `yes`, `global_access` = `write` | Archive's copy in, Unarchive's removal |
+| `ManageOwnArchivedObjects` | `s3:PutObject`, `s3:DeleteObject` | `Archived/Personal/${aws:PrincipalTag/email}/*` | `archive` = `yes`, `personal` = `yes` | The same in your own part |
 
 `s3:PutObject` also covers `CreateMultipartUpload`, `UploadPart` and `CompleteMultipartUpload`,
 and `CopyObject` needs `GetObject` on the source and `PutObject` on the destination (from a
 `?versionId=` source, `GetObjectVersion`: how restoring a version works). Nothing grants
-`s3:DeleteObjectVersion` outside `Deleted/`. In
+`s3:DeleteObjectVersion` outside `Deleted/`: Unarchive's removal leaves a noncurrent version in
+`Archived/`, which versioning expires after 30 days. Two statements grant Retrieve because all of
+one statement's conditions must hold. In
 Terraform, `$${…}` keeps the IAM policy variable literal.
 
 The role's trust policy (`data.aws_iam_policy_document.authenticated_assume`) lets only
@@ -155,6 +166,11 @@ shared pool's account: the enhanced flow Amplify uses won't assume a role in ano
 | **+ New** left out without a writable location, disabled where the open one isn't writable | `showNew` in `web/src/driveHost/DriveView.tsx` | same |
 | Home lists `Personal/<email>/` only with `personal` | `listDriveLocations()` | `ListOwnPersonalFolder`, `ManageOwnPersonalObjects` |
 | Home lists `Deleted/` only with `trash` | `listDriveLocations()` | `ListDeletedFolder`, `ManageDeletedObjects` |
+| Home lists `Archived/` only with `archive` | `listDriveLocations()` | `ListArchivedFolder`, `ReadArchivedObjects` |
+| Archive shown only where the open folder is writable and the person has `archive` | `locationPolicy().archive` (`shownWhere("archive")`) | `ManageArchived*`, plus the write statements on the original place |
+| Retrieve shown anywhere in `Archived/` for `archive` holders who write somewhere | `locationPolicy().retrieve` | `RetrieveArchivedObjects*` |
+| Unarchive shown where some original place under the open folder is writable; it refuses each file it can't put back | `locationPolicy().unarchive`, `canWriteAt()` | `ManageArchived*`, plus the write statements on the original place |
+| No Upload, Create folder, Copy, Move, Edit or Delete in `Archived/` | `locationPolicy()` (kind `archived`: `["get", "list"]`) | display only: Archive needs `PutObject` there |
 | Home never lists other people's folders | `listDriveLocations()` (replaces the adapter's `listLocations`) | No statement allows `Personal/<someone else>/` |
 | Restore refuses targets the person can't write | `canWriteAt()` in `web/src/locationPolicy.ts` | the `Global/` and personal statements |
 | Earlier versions listed and restored only where `restoreVersions` (= `write`) | `locationPolicy().restoreVersions` | `ListDriveVersions`, `ListOwnPersonalFolder`, and `GetObjectVersion` in the write statements |
@@ -184,7 +200,7 @@ sequenceDiagram
     PSU-->>C: allowed (on the allowlist, email_verified)
     C->>PTG: TokenGeneration_HostedAuth (clientId)
     PTG->>P: app-clients, allowed_emails, access
-    PTG-->>C: allowed + claims global_access, personal, trash
+    PTG-->>C: allowed + claims global_access, personal, trash, archive
     C-->>SPA: redirect to origin + "/" ?code=…
     SPA->>C: /oauth2/token (code + verifier)
     C-->>SPA: ID, access, refresh tokens (stored in localStorage)
@@ -230,7 +246,7 @@ sequenceDiagram
     SPA->>CI: GetCredentialsForIdentity (same Logins)
     CI->>UP: server_side_token_check: is the token still valid?
     Note over CI: role mapping: aud = Family Drive's client → family-drive-authenticated
-    CI->>STS: AssumeRoleWithWebIdentity family-drive-authenticated<br/>+ TagSession email, global_access, personal, trash
+    CI->>STS: AssumeRoleWithWebIdentity family-drive-authenticated<br/>+ TagSession email, global_access, personal, trash, archive
     STS-->>CI: credentials (1 h)
     CI-->>SPA: credentials
     SPA->>S3: ListObjectsV2 / GetObject / PutObject … (SigV4)
@@ -302,7 +318,7 @@ Created by `aws-shared-infra/foundation/ssm.tf` with `CHANGE_ME` and set by hand
 | Parameter | Type | Used for |
 |---|---|---|
 | `/shared-infra/apps/family-drive/allowed_emails` | comma-separated | Family Drive's allowlist |
-| `/shared-infra/apps/family-drive/access` | **String** (JSON has commas) | Access levels, e.g. `{"a@x.com": {"global": "write", "personal": true, "trash": true}}` |
+| `/shared-infra/apps/family-drive/access` | **String** (JSON has commas) | Access levels, e.g. `{"a@x.com": {"global": "write", "personal": true, "trash": true, "archive": true}}` |
 | `/shared-infra/google_client_id`, `/shared-infra/google_client_secret` | String / SecureString | The shared user pool's Google IdP (one client for every product) |
 | `/shared-infra/app-clients` | JSON, written by the shared root stack | App client ID → app name, so the triggers know which app's lists to read |
 
@@ -379,7 +395,7 @@ person must also be a Google **test user**. The Drive import uses Family Drive's
 | SSM parameters | `/shared-infra/apps/family-drive/{allowed_emails,access}`, `/shared-infra/google_client_{id,secret}` | `aws-shared-infra/foundation/ssm.tf` (retained) |
 | Authenticated role | `family-drive-authenticated`, inline policy `drive-access` (`aws_iam_role.authenticated`, `aws_iam_role_policy.authenticated`) | `infra/identity.tf` |
 | Lookups of the shared pool, client and identity pool | `data.aws_cognito_user_pool.shared`, `data.aws_cognito_user_pool_client.app`, `data.aws_cognito_identity_pool.shared` | `infra/shared_signin.tf` |
-| Permissions boundary on the authenticated role (#53) | managed policy `family-drive-boundary`: S3 on the files bucket's `Global/`, `Personal/`, `Deleted/` only | `infra/foundation/boundary.tf` (retained); the role sets `permissions_boundary = local.permissions_boundary` |
+| Permissions boundary on the authenticated role (#53) | managed policy `family-drive-boundary`: S3 on the files bucket's `Global/`, `Personal/`, `Deleted/` and `Archived/` only, including `s3:RestoreObject` | `infra/foundation/boundary.tf` (retained); the role sets `permissions_boundary = local.permissions_boundary` |
 
 Family Drive's app stack is disposable ([ADR 0004](../adr/0004-retained-foundation-and-disposable-app-stack.md)),
 and recreating it no longer touches sign-in. Destroying `aws-shared-infra`'s root stack creates a new
@@ -432,7 +448,7 @@ Set in `aws-shared-infra`, the same as when Family Drive owned them:
   timeout, environment `PARAM_PREFIX` only. Logs: pre sign-up kept 14 days, pre token generation
   90 days.
 - **Identity pool:** authenticated identities only, one provider per app client with
-  `server_side_token_check = true`; principal tags `email`, `global_access`, `personal`, `trash` with
+  `server_side_token_check = true`; principal tags `email`, `global_access`, `personal`, `trash`, `archive` with
   `use_defaults = false`; role mapping by `aud` with `ambiguous_role_resolution = "Deny"`, default
   role `shared-infra-authenticated-no-access`.
 - **Authenticated role (here):** `max_session_duration = 3600`.
@@ -536,7 +552,7 @@ User access (role mapping, attributes for access control); IAM → Roles → `fa
 - **Terraform:** `terraform -chdir=infra validate` (offline); `terraform plan` runs the shared sign-in
   lookups and the callback URL check against the real account.
 - **Playground:** `/playground.html?view=drive&access=read` (also `read%2Bpersonal`, `write`,
-  `write%2Bpersonal%2Btrash`) shows the drive at each access level with mock data. It skips
+  `write%2Bpersonal%2Btrash`, `write%2Bpersonal%2Btrash%2Barchive`) shows the drive at each access level with mock data. It skips
   sign-in, so it only checks what the UI hides.
 - **Manual:** the sign-in, access-level, personal-folder and allowlist-removal items in
   [deployment.md's end-to-end checklist](../deployment.md#end-to-end-test-checklist). Check IAM
@@ -552,5 +568,7 @@ User access (role mapping, attributes for access control); IAM → Roles → `fa
 - [ADR 0010](../adr/0010-per-person-access-levels-in-ssm.md): per-person access levels in SSM, enforced by session tags.
 - [ADR 0011](../adr/0011-delete-moves-to-a-deleted-folder.md): the `trash` flag and the `Deleted/` statements.
 - [ADR 0019](../adr/0019-usage-line-in-the-token-trigger.md): one usage line per token issue, kept 90 days.
+- [ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md): the Archived folder in Deep Archive and its statements.
+- [ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md): one Archived folder behind the `archive` flag.
 - [ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md): sign-in moves to `aws-shared-infra`, in account `160767496912`.
-- Tickets: #14 (personal folders), #15 (access levels), #24 (Deleted folder), #26 (this doc), #99 (usage line), #190 and #193 (shared sign-in).
+- Tickets: #14 (personal folders), #15 (access levels), #24 (Deleted folder), #26 (this doc), #99 (usage line), #190 and #193 (shared sign-in), #208 (the `archive` flag).

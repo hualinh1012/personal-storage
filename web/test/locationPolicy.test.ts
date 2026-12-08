@@ -31,7 +31,7 @@ import {
  *                        PutObject into Deleted/ (MoveSharedFilesToDeleted,
  *                        MoveOwnPersonalFilesToDeleted) is part of Delete elsewhere, not
  *                        a capability of the Deleted folder itself.
- * - Archived/ (all of it, issue #208): ListArchivedFolder (incl. ListBucketVersions),
+ * - Archived/ (all of it, issue #208): ListArchivedFolder,
  *                        ReadArchivedObjects (archive = yes): read.
  *                        RetrieveArchivedObjectsAsSharedWriter (global_access = write),
  *                        RetrieveArchivedObjectsAsPersonalOwner (personal = yes): retrieve.

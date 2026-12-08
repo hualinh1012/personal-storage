@@ -30,6 +30,7 @@ resource "aws_s3_bucket_public_access_block" "files" {
 }
 
 # Trivy AWS-0132 (KMS key) accepted: SSE-S3 is enough here, access is limited to admins and the pipeline roles (security assessment 2026-11, #12 decision).
+# Accepted by the repository owner in #12 (2026-11-25), re-reviewed 2026-12-08.
 #trivy:ignore:AWS-0132:exp:2027-06-01
 resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
   bucket = aws_s3_bucket.files.id
@@ -55,11 +56,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "files" {
   # Versioning must exist before noncurrent-version rules are applied.
   depends_on = [aws_s3_bucket_versioning.files]
 
+  # The 30-day recovery window. A delete leaves a delete marker over the file's
+  # last version; once that version expires the marker is alone, and
+  # expired_object_delete_marker removes it, so old keys don't pile up as
+  # markers (Archive, Delete and Unarchive each leave one).
   rule {
     id     = "expire-noncurrent-versions"
     status = "Enabled"
 
     filter {}
+
+    expiration {
+      expired_object_delete_marker = true
+    }
 
     noncurrent_version_expiration {
       noncurrent_days = 30

@@ -13,8 +13,11 @@ Keep this file in step with `infra/foundation/files.tf` and `state.tf`: change i
 Family members see none of this directly. What they experience:
 
 - **Nothing is lost by accident for 30 days.** An overwritten file's previous version, and a file
-  deleted outside the app, can be recovered from the AWS console for 30 days. A file deleted in
-  the app sits in `Deleted/` for 30 days, where a trash manager can restore it.
+  deleted outside the app, can be recovered for 30 days. The owner does it in the AWS console or
+  CLI. IAM also lets writers restore an earlier version where they can write
+  ([ADR 0020](../adr/0020-writers-restore-earlier-versions.md)), but the app has no screen for it
+  yet. A file deleted in the app sits in `Deleted/` for 30 days, where a trash manager can restore
+  it.
 - **Deleted means gone after about 31 days.** S3 removes files from `Deleted/` with every version.
 - **Old files get cheaper by themselves.** Files nobody opens move to cheaper tiers, and come back
   to the normal tier the moment someone opens them, with no wait and no retrieval fee.
@@ -50,8 +53,9 @@ Folders are prefixes; an empty folder is a zero-byte key ending in `/`.
 
 `aws_s3_bucket_versioning.files` is `Enabled`. Every overwrite or delete keeps the previous version
 as **noncurrent**; a delete adds a **delete marker** as the current version. Nothing in the app
-deletes a version outside `Deleted/` (nobody has `s3:DeleteObjectVersion` there), so versioning is
-the recovery path for overwrites, edits, Move's source and deletes made with raw credentials
+deletes a version outside `Deleted/` (nobody has `s3:DeleteObjectVersion` anywhere else), so
+versioning is the recovery path for overwrites, edits, Move's source, Archive's original,
+Unarchive's archived copy and deletes made with raw credentials
 ([ADR 0006](../adr/0006-everyone-can-delete-versioning-is-the-safety-net.md), superseded by 0010
 for permissions but still the safety net).
 
@@ -61,9 +65,9 @@ From `aws_s3_bucket_lifecycle_configuration.files` (`infra/foundation/files.tf`)
 
 | Rule ID | Prefix | Action | Why |
 |---|---|---|---|
-| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire **30 days** after becoming noncurrent | The recovery window for overwrites and console deletes |
+| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire **30 days** after becoming noncurrent; a delete marker with no versions left behind it is removed | The recovery window for overwrites, deletes and Unarchive; no leftover markers once a key's history is gone |
 | `expire-deleted-folder` | `Deleted/` | Current versions expire **`deleted_retention_days` (30)** days after creation; noncurrent versions expire **1 day** after becoming noncurrent | Auto-empty the trash ([ADR 0012](../adr/0012-deleted-folder-auto-empties-after-30-days.md)); the shorter noncurrent rule wins over the bucket-wide one |
-| `remove-deleted-folder-delete-markers` | `Deleted/` | Remove expired delete markers | Leaves nothing behind once a file is gone; S3 won't combine this with `days` in one rule |
+| `remove-deleted-folder-delete-markers` | `Deleted/` | Remove expired delete markers | Leaves nothing behind once a file is gone; S3 won't combine this with `days` in one rule. The bucket-wide rule now does the same everywhere, so this one is redundant but harmless |
 | `intelligent-tiering-global` | `Global/` | Current versions transition to `INTELLIGENT_TIERING` at **day 0** | Cheaper storage for rarely opened files ([ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md)) |
 | `intelligent-tiering-personal` | `Personal/` | Same | Same |
 | `deep-archive-archived-folder` | `Archived/` | Current versions transition to `DEEP_ARCHIVE` at **day 0** | Backstop: Archive already copies with `DEEP_ARCHIVE`; anything landing there in another class follows ([ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md)) |
@@ -75,6 +79,7 @@ The same rules as `aws s3api get-bucket-lifecycle-configuration` returns them (s
 {
   "Rules": [
     { "ID": "expire-noncurrent-versions", "Status": "Enabled", "Filter": {},
+      "Expiration": { "ExpiredObjectDeleteMarker": true },
       "NoncurrentVersionExpiration": { "NoncurrentDays": 30 } },
     { "ID": "expire-deleted-folder", "Status": "Enabled", "Filter": { "Prefix": "Deleted/" },
       "Expiration": { "Days": 30 }, "NoncurrentVersionExpiration": { "NoncurrentDays": 1 } },
@@ -120,10 +125,12 @@ upload ──► STANDARD ──(next lifecycle run)──► INTELLIGENT_TIERIN
 
 overwrite / Edit ──► old version noncurrent ──30 days──► gone
 Delete in the app ──► copy in Deleted/ (STANDARD) + delete marker at the original
-                       ├─ original's last version noncurrent ──30 days──► gone
+                       ├─ original's last version noncurrent ──30 days──► gone, then the marker removed
                        └─ Deleted/ copy ──30 days──► delete marker ──1 day──► gone, marker removed
 Archive ──► copy in Archived/ (DEEP_ARCHIVE) + delete marker at the original
-            Retrieve ──up to 48 h──► readable for 7 days ──► Unarchive ──► back at the original (STANDARD)
+            ├─ original's last version noncurrent ──30 days──► gone, then the marker removed
+            └─ Retrieve ──up to 48 h──► readable for 7 days ──► Unarchive ──► back at the original (STANDARD)
+                 + delete marker in Archived/; archived version noncurrent ──30 days──► gone, marker removed
 ```
 
 ### The state bucket
@@ -141,8 +148,9 @@ Retention is enforced by S3 itself; no person or app role changes it at run time
 | Who | Can affect retention by | Statement |
 |---|---|---|
 | Family members with write access | Overwriting or deleting, which creates noncurrent versions (kept 30 days) | `WriteDriveObjects`, `ManageOwnPersonalObjects` in `infra/identity.tf` |
+| `archive` holders who write (`archive` = `yes`) | Deleting under the part of `Archived/` they can write (Unarchive), which leaves the archived version noncurrent (kept 30 days) | `ManageArchivedSharedObjects`, `ManageOwnArchivedObjects` (`s3:DeleteObject`) |
 | Trash managers (`trash` = `yes`) | Removing versions under `Deleted/` before the 30 days | `ManageDeletedObjects` (`s3:DeleteObjectVersion` on `Deleted/*`) |
-| Nobody in the app | Removing a version under `Global/` or `Personal/` | (no statement grants it) |
+| Nobody in the app | Removing a version under `Global/`, `Personal/` or `Archived/` | (no statement grants it) |
 | The foundation pipeline | Changing lifecycle and versioning | `FoundationBuckets` in `ci/iam/foundation-pipeline-policy.json` (`s3:PutLifecycleConfiguration`, `s3:PutBucket*`) |
 
 The UI hides nothing here. The foundation pipeline's power to rewrite the rules is finding S3 in
@@ -161,11 +169,12 @@ sequenceDiagram
     participant SSM
     participant AP as App pipeline
 
-    Dev->>GH: edit infra/foundation/files.tf or deleted_retention_days, merge
-    GH->>FP: deploy.yml, after approval (push touched infra/foundation/**)
+    Dev->>GH: edit infra/foundation/files.tf or deleted_retention_days, merge to main
+    Dev->>GH: Run workflow (deploy.yml), target foundation-then-application
+    GH->>FP: after approval
     FP->>S3: PutBucketLifecycleConfiguration (whole rule set replaced)
     FP->>SSM: PutParameter /family-drive/deleted_retention_days
-    GH->>AP: deploy.yml, after the foundation and approval (config.json carries the new number)
+    GH->>AP: after the foundation (config.json carries the new number)
     AP->>AP: write-config.sh: deletedRetentionDays
     Note over S3: S3 applies the new rules on its next lifecycle runs, to existing objects too
 ```
@@ -214,9 +223,10 @@ There is no application code for versioning, tiering or expiry: S3 does all of i
 | SSM (Terraform-owned) | `/family-drive/deleted_retention_days` | `String` | Change the variable, never the parameter |
 | `config.json` | `deletedRetentionDays` | string | Shown as the note in `Deleted/` |
 
-Changing a rule: edit `files.tf` (or the variable), merge, let the foundation pipeline run, then run
-the app pipeline if the retention changed. A shorter period applies to objects already in the
-bucket on S3's next runs.
+Changing a rule: edit `files.tf` (or the variable) and merge. A merge deploys nothing:
+`deploy.yml` runs only by hand ([ADR 0021](../adr/adr\0021-deploys-run-only-by-hand.md)). Run workflow on `main` with target
+`foundation-then-application`, so the app picks up a changed retention too. A shorter period
+applies to objects already in the bucket on S3's next runs.
 
 ## AWS
 
@@ -258,10 +268,13 @@ The app pipeline only reads the retention parameter (`ReadFoundationParams`).
 
 - **Storage by class:** CloudWatch → S3 → `BucketSizeBytes` by `StorageType`
   (`StandardStorage`, `IntelligentTieringFAStorage`, `IntelligentTieringIAStorage`,
-  `IntelligentTieringAIAStorage`) and `NumberOfObjects`. Free, daily.
+  `IntelligentTieringAIAStorage`, and for `Archived/` `DeepArchiveStorage`,
+  `DeepArchiveObjectOverhead`, `DeepArchiveS3ObjectOverhead`) and `NumberOfObjects`. Free, daily.
 - **Cost:** Cost Explorer filtered by service S3 and the `Project = family-drive` tag (the app stack's
   default tag; the foundation adds `Stack = foundation`), grouped by usage type
-  (`TimedStorage-INT-FA-ByteHrs`, `-INT-IA-`, `-INT-AIA-`, `Requests-Tier1`, `DataTransfer-Out-Bytes`).
+  (`TimedStorage-INT-FA-ByteHrs`, `-INT-IA-`, `-INT-AIA-`, `TimedStorage-GDA-ByteHrs` for Deep
+  Archive, the `GDA` request and retrieval types for Archive and Retrieve, `Requests-Tier1`,
+  `DataTransfer-Out-Bytes`).
 - **Budget alert:** the budgets are in `aws-shared-infra`'s foundation (`foundation/budget.tf`,
   [ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)): an account-wide budget, and a `family-drive`
   budget (about $2, the brief's ceiling) filtered on the `Project` tag, which sees costs only once
@@ -289,7 +302,7 @@ Rough Singapore (`ap-southeast-1`) list prices, November 2026; check the S3 pric
 | Data transfer out | about $0.12 per GB after the free allowance | downloads and previews go **straight from S3** to the browser, not through CloudFront |
 | CloudFront | per GB and per request | only the SPA (a few MB per visit), never the files |
 | Deletes and expirations | free | Delete permanently, Empty Deleted, lifecycle expiry |
-| Deep Archive storage, Bulk retrieval | about $0.002 per GB-month; about $0.003 per GB plus requests to retrieve | the Archived folder; full table in [archived-folder.md](archived-folder.md) |
+| Deep Archive storage, Bulk retrieval | about $0.002 per GB-month; about $0.003 per GB plus requests to retrieve | the Archived folder; its cost notes are in [archived-folder.md](archived-folder.md#cost) |
 
 The `family-drive` budget in `aws-shared-infra` alerts the owner when Family Drive's tagged monthly spend passes about $2 (see Observability).
 

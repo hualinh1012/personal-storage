@@ -1,5 +1,10 @@
 import { useStableItems } from "../driveHost/stableItems";
-import { failureLines as hostFailureLines, type BrowserParts, type Task } from "../driveHost/storageBrowser";
+import {
+  failureLines as hostFailureLines,
+  sourceKeyOfItem,
+  type BrowserParts,
+  type Task,
+} from "../driveHost/storageBrowser";
 
 /*
  * The Move screen. Storage Browser's Copy view is hard-wired to its copy
@@ -21,7 +26,7 @@ export function summary(counts: Record<string, number>): string {
 
 /** Failed files with the reason, since the tasks table only shows a status. */
 export function failureLines(tasks: Task[]): string[] {
-  return hostFailureLines(tasks, (data) => (data as { sourceKey?: string }).sourceKey, "Not moved.");
+  return hostFailureLines(tasks, sourceKeyOfItem, "Not moved.");
 }
 
 export function makeMoveView({ CopyView, useView, useAction }: BrowserParts) {

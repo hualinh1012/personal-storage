@@ -1,5 +1,7 @@
 # Active use is counted from one log line per token issue
 
+> Amended 2026-12-08: the line is written by `aws-shared-infra/functions/cognito-triggers/src/preTokenGeneration.ts` (Lambda `shared-infra-pre-token-generation`) and now also names the app (`"app"`). Its log group still keeps lines for 90 days (`aws-shared-infra/triggers.tf`).
+>
 > Amended by [0023](0023-sign-in-moves-to-aws-shared-infra.md): sign-in, the allowlist, access levels and budgets now live in `aws-shared-infra` (SSM `/shared-infra/apps/family-drive/...`), in account `160767496912`.
 
 The pre token generation trigger (`functions/allowlist/src/preTokenGeneration.ts`) writes **one structured log line** each time it issues tokens: `{"event":"token","email":"<lower-cased email>","source":"<trigger source>"}`. Its CloudWatch log group keeps lines for **90 days**. The owner counts active people each month with a saved CloudWatch Logs Insights query (distinct `email` per month), documented in `docs/deployment.md`. This is how brief 1.0.0 measure M3 (at least 2 active family members a month) is measured.

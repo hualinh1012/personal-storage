@@ -116,6 +116,26 @@ export const createHostedBrowser: CreateBrowser = (input) => {
   };
 };
 
+/** A string field of a selected item (a task's `data`), if it has one. */
+function fieldOf(data: unknown, field: "key" | "sourceKey" | "id"): string | undefined {
+  const value = (data as Record<string, unknown> | null | undefined)?.[field];
+  return typeof value === "string" ? value : undefined;
+}
+
+/** The key of a selected item (a task's `data`), if it has one. */
+export const keyOfItem = (data: unknown): string | undefined => fieldOf(data, "key");
+
+/** The key a Copy view item was selected from (`data.sourceKey`), if it has one. */
+export const sourceKeyOfItem = (data: unknown): string | undefined => fieldOf(data, "sourceKey");
+
+/** The id Storage Browser gives a selected item (`data.id`), if it has one. */
+export const idOfItem = (data: unknown): string | undefined => fieldOf(data, "id");
+
+/** The key of a task's selected file or folder (`data.key`), if it has one. */
+export function keyOfTask(task: Pick<Task, "data"> | undefined): string | undefined {
+  return keyOfItem(task?.data);
+}
+
 /**
  * Failed tasks as "name: reason" lines, since Storage Browser's tasks table
  * shows only a status. `keyOf` picks the key to name each one by.

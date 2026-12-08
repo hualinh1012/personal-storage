@@ -16,8 +16,8 @@ and [`docs/features/`](../features/).
 
 Placeholders used throughout: `<account-id>` (your 12-digit AWS account ID; `160767496912` for this
 deployment, which both Terraform stacks insist on: change `account_id` in `infra/variables.tf` and
-`infra/foundation/main.tf` for another account), `you@gmail.com`, `https://<id>.cloudfront.net` (your
-site, known after step 7). Never paste real secrets into chats, tickets or commits.
+`infra/foundation/main.tf` for another account), `you@gmail.com`, `<app_url>` (the app's address: `https://<your domain>`, e.g. `https://drive.linhwas.dev`, or `https://<id>.cloudfront.net` without a custom domain;
+known after step 7). Never paste real secrets into chats, tickets or commits.
 
 ## Step 0. What you'll end up with
 
@@ -212,7 +212,7 @@ one in the file, replace it first; if your artifact bucket isn't named `codepipe
 ### 4.3 Run it
 
 Creating the pipeline starts its first run at once; that is this step. Later runs: **Actions → Deploy app →
-Run workflow**, target `foundation`, then approve (or push a change under `infra/foundation/`).
+Run workflow**, target `foundation`, then approve. A change under `infra/foundation/` deploys the same way once it is merged into `main`: nothing runs on a push.
 
 What `bootstrap.sh` does:
 - **First run:** the state bucket doesn't exist yet, so it applies with local state inside the build
@@ -374,14 +374,14 @@ deploys nothing: each deploy is a **Run workflow** like this one. `ci/apply-app.
 3. writes `web/public/config.json` from the outputs, builds the SPA, uploads it and invalidates CloudFront.
 
 **Check:** the log ends with the Terraform outputs. Note two:
-- `app_url`: your site, `https://<id>.cloudfront.net`;
+- `app_url`: the app's address (`https://drive.linhwas.dev` here; `https://<id>.cloudfront.net` without a custom domain);
 - `cognito_domain`: `auth.linhwas.dev` (the shared user pool's custom domain, `aws-shared-infra`'s
-  `auth_domain`; its name survives rebuilds, [ADR 0005](../adr/0005-fixed-cognito-domain.md)).
+  `auth_domain`; it lives outside this repository, so it survives rebuilds of the app stack: [ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md), #198).
 
 `The shared user pool "shared-infra" has no custom sign-in domain` means `aws-shared-infra` was applied
 before it had `custom_domain.tf`: apply it again.
 
-The first plan also **warns** `Sign-in won't work at https://<id>.cloudfront.net: add it to apps.family-drive.callback_origins`:
+The first plan also **warns** `Sign-in won't work at <app_url>: add it to apps.family-drive.callback_origins`:
 expected, step 7.4 fixes it.
 
 **If it fails:** `Expected exactly one Cognito user pool named "shared-infra"` means `aws-shared-infra`
@@ -396,7 +396,7 @@ hosted sign-in sends people back only to listed addresses. In `aws-shared-infra/
 
 ```hcl
 family-drive = {
-  callback_origins        = ["https://<id>.cloudfront.net"]   # plus your custom domain, if any
+  callback_origins        = ["<app_url>"]   # e.g. "https://drive.linhwas.dev"
   authenticated_role_name = "family-drive-authenticated"
 }
 ```
@@ -462,11 +462,11 @@ the reasons: [google-import.md](../features/google-import.md).
 1. **APIs & Services → Library:** enable the **Google Drive API** and the **Google Picker API** (not the
    Google *Photos* Picker API).
 2. **Credentials → Create credentials → OAuth client ID → Web application**, named "Family Drive import".
-   **Authorized JavaScript origins:** add `https://<id>.cloudfront.net` (no trailing slash); no redirect
+   **Authorized JavaScript origins:** add `<app_url>` (no trailing slash); no redirect
    URIs. Don't add `http://localhost:5173`: production trusts only its own origin (#57). To use Google
    Drive import from a local dev server, see step 11. **Save.** Keep the **client ID** (no secret is used).
 3. **Create credentials → API key**, then edit it:
-   - **Application restrictions:** Websites, `https://<id>.cloudfront.net/*` only;
+   - **Application restrictions:** Websites, `<app_url>/*` only;
    - **API restrictions:** Restrict key → **Google Picker API** only.
    The key ends up in the public `config.json`; the restrictions are what protect it.
 4. **Project number:** on the project's **Dashboard** (or **IAM & Admin → Settings**); also the digits
@@ -489,7 +489,7 @@ the reasons: [google-import.md](../features/google-import.md).
    aws ssm put-parameter --region ap-southeast-1 --overwrite --name /family-drive/google_project_number --value '<project number>'
    ```
 
-**Check:** `https://<id>.cloudfront.net/config.json` shows real `googleClientId`, `googleApiKey` and
+**Check:** `<app_url>/config.json` shows real `googleClientId`, `googleApiKey` and
 `googleProjectNumber`; **Import from Google Drive** opens Google's consent, then the Picker.
 
 **If it fails:** `Error 400: origin_mismatch` → item 2; Picker says "The API developer key is invalid" →

@@ -4,7 +4,8 @@ Clicking a file name opens it full screen in the **viewer**, a popup over the dr
 **Previous** / **Next** through the folder's files. A row's ⋮ → **View info** opens the **info
 panel** beside the list instead: the file's details, **Open** and **Download**. This is the technical
 reference for someone changing this code or infrastructure. It applies wherever the drive shows
-files: `Global/`, personal folders and `Deleted/`.
+files: `Global/`, personal folders, `Archived/` and `Deleted/`. In `Archived/`, a file opens only
+once it's retrieved ([archived-folder.md](archived-folder.md)).
 
 Keep this file in step with the code: change it in the same PR as any change to preview.
 
@@ -62,9 +63,13 @@ Preview reads files where they are; it writes nothing.
   the extension decides.
 - **Size** for the limit comes from a `HeadObject` just before previewing (or the listed size).
 - **Versioning, lifecycle:** not involved; the current version is previewed. Intelligent-Tiering
-  only uses tiers that serve reads at once, so previews work on any file
-  ([ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md)). An archive tier
-  would make previews fail with `InvalidObjectState`.
+  only uses tiers that serve reads at once, so previews work on any file outside `Archived/`
+  ([ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md)).
+- **`Archived/`** holds files in Glacier Deep Archive, which S3 serves only after a retrieval
+  (`InvalidObjectState` before). The archive feature's `fileStatus` blocks opening and downloading
+  such a file until it's retrieved: the name shows "Archived" or "Retrieving…" and doesn't open
+  (`web/src/archive/feature.ts`, `web/src/fileList/FileTable.tsx`;
+  [archived-folder.md](archived-folder.md), [ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md)).
 
 ## 3. Access control
 
@@ -75,6 +80,7 @@ Preview only reads, so it needs exactly what download needs. From
 |---|---|---|
 | `Global/` | `ReadDriveObjects` | `s3:GetObject` on `Global/*`, everyone signed in |
 | Own personal folder | `ManageOwnPersonalObjects` | `s3:GetObject` on `Personal/${aws:PrincipalTag/email}/*`, with `personal` = `yes` |
+| `Archived/` | `ReadArchivedObjects` | `s3:GetObject` on `Archived/*`, with `archive` = `yes` (S3 serves the bytes only once retrieved) |
 | `Deleted/` | `ManageDeletedObjects` | `s3:GetObject` on `Deleted/*`, with `trash` = `yes` |
 
 `HeadObject` is authorised by `s3:GetObject`. A presigned URL carries the signer's permissions: it
@@ -284,8 +290,8 @@ including the PDF.js files.
     the app pipeline);
   - "Failed to load module script" or a MIME-type error for `pdf.worker…mjs`: it was uploaded
     without `text/javascript`.
-- **S3 error codes:** `NoSuchKey` (deleted since listing), `InvalidObjectState` (archived; can't
-  happen without archive tiers).
+- **S3 error codes:** `NoSuchKey` (deleted since listing), `InvalidObjectState` (an `Archived/` file not yet
+  retrieved; the list blocks opening it, so this means its status was stale).
 
 ### Cost
 
@@ -363,6 +369,7 @@ curl -sI "https://<cloudfront domain>/<worker key from above>" | grep -i content
 ## 9. Decisions and history
 
 - [ADR 0002](../adr/0002-storage-browser-without-amplify-backend.md): Storage Browser, extended around its built-in parts.
-- [ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md): no archive tiers, so previews always work.
+- [ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md): no archive tiers, so previews work outside `Archived/`.
+- [ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md): the Archived folder in Deep Archive; its files open only once retrieved.
 - [ADR 0001](../adr/0001-no-backend-browser-talks-to-s3.md): no backend, so viewers run in the browser against presigned URLs.
 - Tickets: #32 (this doc). The viewer popup and View info replaced the preview panel (owner's request, November 2026). Preview has no ADR of its own; its rules live in `registry.ts` and this doc.

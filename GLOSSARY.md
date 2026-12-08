@@ -34,6 +34,17 @@ Unlisted allowlisted people get read-only shared drive and nothing else.
 | `trash: true` | `trash` = `yes` | Sees and manages the Deleted folder |
 | `archive: true` | `archive` = `yes` | Sees the whole Archived folder; archives, retrieves and unarchives where their write access allows (ADR 0024) |
 
+**Roles**: names for people by the flags they have, as the product brief and the architecture
+definition use them. A person can hold several. They are words for a set of flags, not stored anywhere.
+
+| Role | Flags |
+|---|---|
+| **Reader** | On the allowlist, with no `global: "write"`: reads the shared drive only |
+| **Writer** | `global: "write"` |
+| **Folder owner** | `personal: true` |
+| **Trash manager** | `trash: true` |
+| **Archive holder** | `archive: true`; archiving and unarchiving also need write on the file's place, retrieving needs `global: "write"` or `personal: true` |
+
 **Capabilities**: what the Location policy says a person can do in a location: `read`
 (list, download), `write` (upload, create folder, copy into, import, edit), `move` (Move, and
 Delete, which moves to the Deleted folder), `manageDeleted` (Restore, Delete permanently,
@@ -53,7 +64,8 @@ policy in `infra/identity.tf` (issue #38).
 **Retrieve**: ask S3 to restore an archived file for 7 days (Bulk tier, about 48 hours). Until it is
 retrieved, the file can't be downloaded, previewed, copied, moved or deleted.
 
-**Unarchive**: copy a retrieved file back to its original place, then delete the archived copy.
+**Unarchive**: copy a retrieved file back to its original place, then delete the archived copy. Its
+version stays for 30 days, as with any delete.
 
 _Avoid:_ "restore" for Retrieve, because **Restore** already means bringing a file back from the
 Deleted folder or an earlier version; "Glacier", "cold storage" and "freeze" in UI text; "archive

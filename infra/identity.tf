@@ -1,11 +1,11 @@
 # Family Drive's role for its signed-in users. The shared identity pool
 # (aws-shared-infra, shared_signin.tf) hands it to tokens from this app's client
 # (its var.apps[<project>].authenticated_role_name) and passes the ID-token
-# claims email, global_access, personal and trash as session tags, which the
-# statements below match on. `email` keys the personal folder (by email rather
-# than identity ID, so folders survive a new identity pool); the other three are
-# the access level the shared pre token generation trigger adds from SSM
-# /shared-infra/apps/family-drive/access.
+# claims email, global_access, personal, trash and archive as session tags,
+# which the statements below match on. `email` keys the personal folder (by
+# email rather than identity ID, so folders survive a new identity pool); the
+# other four are the access level the shared pre token generation trigger adds
+# from SSM /shared-infra/apps/family-drive/access.
 data "aws_iam_policy_document" "authenticated_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"]
@@ -177,11 +177,13 @@ data "aws_iam_policy_document" "authenticated" {
   # Everyone whose `archive` tag is "yes" lists and reads all of Archived/,
   # wherever its files came from (including other people's personal folders).
   # With `archive`, writers retrieve anything; archiving into and unarchiving out
-  # of a part (copy in or back, then remove every version of the archived key)
-  # need write on the original place, so a personal part only by its owner.
+  # of a part (copy in, or copy back and then delete the archived key) need
+  # write on the original place, so a personal part only by its owner. Unarchive
+  # leaves the archived version noncurrent, and the bucket's 30-day noncurrent
+  # rule removes it (infra/foundation/files.tf), so it can be undone meanwhile.
   statement {
     sid       = "ListArchivedFolder"
-    actions   = ["s3:ListBucket", "s3:ListBucketVersions"]
+    actions   = ["s3:ListBucket"]
     resources = [data.aws_s3_bucket.files.arn]
 
     condition {
@@ -252,7 +254,6 @@ data "aws_iam_policy_document" "authenticated" {
     actions = [
       "s3:PutObject",
       "s3:DeleteObject",
-      "s3:DeleteObjectVersion",
     ]
     resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
 
@@ -274,7 +275,6 @@ data "aws_iam_policy_document" "authenticated" {
     actions = [
       "s3:PutObject",
       "s3:DeleteObject",
-      "s3:DeleteObjectVersion",
     ]
     resources = ["${data.aws_s3_bucket.files.arn}/Archived/Personal/$${aws:PrincipalTag/email}/*"]
 

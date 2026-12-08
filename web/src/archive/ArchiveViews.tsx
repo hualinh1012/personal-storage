@@ -1,4 +1,4 @@
-import type { BrowserParts } from "../driveHost/storageBrowser";
+import { keyOfItem, type BrowserParts } from "../driveHost/storageBrowser";
 import { PERSONAL_PREFIX } from "../locationPolicy";
 import { makeBatchView, type BatchCopy } from "../trash/TrashViews";
 import { ARCHIVE_ACTION, RETRIEVE_ACTION, UNARCHIVE_ACTION } from "./actions";
@@ -15,10 +15,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * everyone with the `archive` flag sees, so archiving it shows it to them (#208).
  */
 export function fromPersonalFolder(items: readonly unknown[]): boolean {
-  return items.some((item) => {
-    const key = (item as { key?: unknown } | null | undefined)?.key;
-    return typeof key === "string" && key.startsWith(PERSONAL_PREFIX);
-  });
+  return items.some((item) => keyOfItem(item)?.startsWith(PERSONAL_PREFIX) ?? false);
 }
 
 export const ARCHIVE_COPY: BatchCopy = {

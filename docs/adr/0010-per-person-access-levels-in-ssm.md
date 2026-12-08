@@ -1,5 +1,7 @@
 # Per-person access levels live in SSM and are enforced by IAM session tags
 
+> Amended 2026-12-08 by [0024](0024-one-archived-folder-behind-an-archive-flag.md) and [0023](0023-sign-in-moves-to-aws-shared-infra.md): a fourth flag, `archive`, shows the Archived folder. The value lives in SSM `/shared-infra/apps/family-drive/access`. The shared triggers read it on every sign-in and refresh, so a change needs no deploy, and no Terraform precondition checks it any more: a malformed value fails every Family Drive sign-in until it's fixed.
+
 > Amended by [0023](0023-sign-in-moves-to-aws-shared-infra.md): sign-in, the allowlist, access levels and budgets now live in `aws-shared-infra` (SSM `/shared-infra/apps/family-drive/...`), in account `160767496912`.
 
 Supersedes [0006](0006-everyone-can-delete-versioning-is-the-safety-net.md). Amended by [0011](0011-delete-moves-to-a-deleted-folder.md), which adds the `trash` flag.
