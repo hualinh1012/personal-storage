@@ -116,6 +116,11 @@ export const createHostedBrowser: CreateBrowser = (input) => {
   };
 };
 
+/** The key of a task's selected file or folder (`data.key`), if it has one. */
+export function keyOfTask(task: Pick<Task, "data"> | undefined): string | undefined {
+  return (task?.data as { key?: string } | undefined)?.key;
+}
+
 /**
  * Failed tasks as "name: reason" lines, since Storage Browser's tasks table
  * shows only a status. `keyOf` picks the key to name each one by.
