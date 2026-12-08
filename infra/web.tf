@@ -45,7 +45,7 @@ resource "aws_cloudfront_origin_access_control" "web" {
 # Content Security Policy (issue #55). Amplify keeps the Cognito tokens in
 # localStorage, so this limits what an injected script could load or where it
 # could send them. Hosts are exact where they're known: the files bucket, this
-# region's Cognito endpoints and hosted domain, and the Google hosts the Drive
+# region's Cognito endpoints and the sign-in domain (auth.linhwas.dev), and the Google hosts the Drive
 # import needs (CLAUDE.md lists them). 'unsafe-inline' is for styles only
 # (Google sign-in and Picker inject them); scripts are 'self' plus Google.
 locals {
