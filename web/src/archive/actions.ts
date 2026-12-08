@@ -1,8 +1,9 @@
 /**
  * Storage Browser actions for the Archived folder (ADR 0022). Which ones show
  * where comes from the Location policy (web/src/locationPolicy.ts):
- * - where the person can `archive` (Global/ for writers, their own folder): Archive.
- * - where they can `manageArchived` (their parts of Archived/): Retrieve and Unarchive.
+ * - where the person can `archive` (Global/ for writers, their own folder, with `archive`): Archive.
+ * - where they can `retrieve` (anywhere in Archived/, for writers): Retrieve.
+ * - where they can `unarchive` (in Archived/, where an original place is writable): Unarchive.
  */
 import { shownWhere } from "../locationPolicy";
 import type { Outcome } from "../trash/trash";
@@ -49,7 +50,7 @@ export function makeArchiveActions(deps: ArchiveDeps) {
         icon: "retrieve" as const,
         label: "Retrieve",
         disable: noSelection,
-        ...shownWhere("manageArchived"),
+        ...shownWhere("retrieve"),
       },
       handler: ({ data }: HandlerInput) => run(retrieve(data.key, deps.storage)),
     },
@@ -59,7 +60,7 @@ export function makeArchiveActions(deps: ArchiveDeps) {
         icon: "unarchive" as const,
         label: "Unarchive",
         disable: noSelection,
-        ...shownWhere("manageArchived"),
+        ...shownWhere("unarchive"),
       },
       handler: ({ data }: HandlerInput) => run(unarchive(data.key, deps.storage, deps.canWriteTo)),
     },

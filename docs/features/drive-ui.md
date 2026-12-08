@@ -19,8 +19,8 @@ screen, the drive host or the drive storage.
   account menu (sign out). The app's name is as wide as the sidebar (`--sidebar-width`), so the
   search box starts where the file list does.
 - **Left sidebar:** **+ New**, then the locations the person can read (Shared drive, My files,
-  Deleted). On a phone the sidebar is a drawer opened from the top bar's menu button, and **+
-  New** is a floating action button.
+  Archived, Deleted; Archived only with the `archive` flag). On a phone the sidebar is a drawer
+  opened from the top bar's menu button, and **+ New** is a floating action button.
 - **+ New:** New folder, File upload, Folder upload, Import from Google Drive. File and Folder
   upload open the picker straight away. Disabled where the open location lacks `write`; left out
   for people who can't write anywhere.
@@ -149,7 +149,7 @@ the list keeps its full width under it.
 ### Drive host and features (#40)
 
 - Every feature that plugs into Storage Browser (preview, pager, Upload, Move, Google import,
-  Edit, the Deleted folder) is one `DriveFeature` value, built in the feature's own `feature.ts`:
+  Edit, the Archived folder, the Deleted folder) is one `DriveFeature` value, built in the feature's own `feature.ts`:
   its default and custom actions, views, display text, list wrapper, component slots, New menu
   items and folder note.
 - `web/src/features.ts` lists them in menu order. `pages/Drive.tsx` and the playground both pass
@@ -172,8 +172,8 @@ the list keeps its full width under it.
 
 ### Drive storage (#39)
 
-- Every S3 call our own features make (Move, the Deleted folder, Edit, the pager's count,
-  Google import) goes through one `DriveStorage` interface. Storage Browser's own
+- Every S3 call our own features make (Move, the Archived folder, the Deleted folder, Edit,
+  the pager's count, Google import) goes through one `DriveStorage` interface. Storage Browser's own
   list/upload/download/copy handlers and the Amplify auth adapter are outside it; no code of ours
   calls Amplify Storage.
 - `s3Storage.ts` is the app's adapter: `@aws-sdk/client-s3` for everything (owner's decision on
@@ -212,7 +212,7 @@ the list keeps its full width under it.
   after `retrievalDelay(tier)` (default Bulk 48 h, Standard 12 h) and readable until it expires,
   computed from its `now()`, so tests use a fake clock. The playground uses a 5 s delay, answers
   HEAD with both headers and GET of an un-retrieved object with 403 InvalidObjectState, and seeds
-  `Archived/Global/linh/wedding video 2019.mp4`, which no location lists until #127.
+  `Archived/` with files in each state (Archived, Retrieving…, Available; `mockDrive.ts`).
 - A new S3 operation goes into the interface, both adapters and the contract. Its IAM is in
   `infra/identity.tf`.
 

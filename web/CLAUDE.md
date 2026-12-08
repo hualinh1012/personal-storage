@@ -66,8 +66,8 @@ are in the docs: the screen, drive host and drive storage in
 - `npm run lint`, `npm test`, then `npm run build` (type-checks). CI runs the same.
 - Lint is clean and warnings fail it. `react/refs`, `react/set-state-in-effect` and
   `react/exhaustive-deps` are errors: state that follows a prop is adjusted while rendering, a
-  callback an effect shouldn't depend on is a `useEffectEvent`. The one allowed exception is
-  `useStableItems` (`// oxlint-disable-next-line react/refs`, with its reason); a new exception
-  names the rule and says why on the line above.
+  callback an effect shouldn't depend on is a `useEffectEvent`. Exceptions are rare; each names
+  the rule and gives its reason on the line above (e.g. `useStableItems`:
+  `// oxlint-disable-next-line react/refs`).
 - UI changes: the playground (`npm run dev`, `/playground.html?view=drive`), with `&access=read`
   for the read-only screen. Its options are listed in the root `CLAUDE.md`.

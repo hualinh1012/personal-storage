@@ -1,5 +1,7 @@
 # Custom domain as foundation variables, with Route 53 records in the app stack
 
+> Amended 2026-12-08: the three variables now default to `drive.linhwas.dev`, its certificate and the `linhwas.dev` zone (`infra/foundation/main.tf`); those defaults are the source of truth. Deploys run only by hand ([0021](0021-deploys-run-only-by-hand.md)), so a merge touching `infra/foundation/` starts nothing: pick a Run workflow target that includes the foundation. The origin no longer feeds Cognito's callback and logout URLs: those are set in `aws-shared-infra`, and a plan only warns when `app_url` isn't one of them ([0023](0023-sign-in-moves-to-aws-shared-infra.md)).
+
 Amends [0004](0004-retained-foundation-and-disposable-app-stack.md), whose consequence was that the CloudFront URL changes on every app rebuild "until a custom domain is added".
 
 The app can be served at a custom domain such as `drive.example.com`. Three foundation Terraform variables (`infra/foundation/main.tf`) switch it on, and they're all empty by default:

@@ -1,11 +1,11 @@
 # Family Drive's role for its signed-in users. The shared identity pool
 # (aws-shared-infra, shared_signin.tf) hands it to tokens from this app's client
 # (its var.apps[<project>].authenticated_role_name) and passes the ID-token
-# claims email, global_access, personal and trash as session tags, which the
-# statements below match on. `email` keys the personal folder (by email rather
-# than identity ID, so folders survive a new identity pool); the other three are
-# the access level the shared pre token generation trigger adds from SSM
-# /shared-infra/apps/family-drive/access.
+# claims email, global_access, personal, trash and archive as session tags,
+# which the statements below match on. `email` keys the personal folder (by
+# email rather than identity ID, so folders survive a new identity pool); the
+# other four are the access level the shared pre token generation trigger adds
+# from SSM /shared-infra/apps/family-drive/access.
 data "aws_iam_policy_document" "authenticated_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"]
@@ -172,39 +172,56 @@ data "aws_iam_policy_document" "authenticated" {
     }
   }
 
-  # Archived folder (ADR 0022, issue #127): Archive copies a file to
-  # Archived/<its original path> in Deep Archive and deletes the original.
-  # Archived/Global/ is readable by everyone who reads Global/; writers there
-  # archive into it, retrieve (RestoreObject) and unarchive (copy back, then
-  # remove every version of the archived key). Nobody lists Archived/ itself:
-  # the app draws its top level, so no one sees others' personal emails.
+  # Archived folder (ADR 0022, issue #208): one folder. Archive copies a file
+  # to Archived/<its original path> in Deep Archive and deletes the original.
+  # Everyone whose `archive` tag is "yes" lists and reads all of Archived/,
+  # wherever its files came from (including other people's personal folders).
+  # With `archive`, writers retrieve anything; archiving into and unarchiving out
+  # of a part (copy in, or copy back and then delete the archived key) need
+  # write on the original place, so a personal part only by its owner. Unarchive
+  # leaves the archived version noncurrent, and the bucket's 30-day noncurrent
+  # rule removes it (infra/foundation/files.tf), so it can be undone meanwhile.
   statement {
-    sid       = "ListArchivedSharedFolder"
+    sid       = "ListArchivedFolder"
     actions   = ["s3:ListBucket"]
     resources = [data.aws_s3_bucket.files.arn]
 
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["Archived/Global/", "Archived/Global/*"]
+      values   = ["Archived/", "Archived/*"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
     }
   }
 
   statement {
-    sid       = "ReadArchivedSharedObjects"
+    sid       = "ReadArchivedObjects"
     actions   = ["s3:GetObject"]
-    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
-  }
-
-  statement {
-    sid       = "ListArchivedSharedVersions"
-    actions   = ["s3:ListBucketVersions"]
-    resources = [data.aws_s3_bucket.files.arn]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/*"]
 
     condition {
-      test     = "StringLike"
-      variable = "s3:prefix"
-      values   = ["Archived/Global/", "Archived/Global/*"]
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
+  }
+
+  # Retrieve: for writers of the shared drive or of a personal folder (two
+  # statements, since all of one statement's conditions must hold).
+  statement {
+    sid       = "RetrieveArchivedObjectsAsSharedWriter"
+    actions   = ["s3:RestoreObject"]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
     }
 
     condition {
@@ -215,32 +232,14 @@ data "aws_iam_policy_document" "authenticated" {
   }
 
   statement {
-    sid = "ManageArchivedSharedObjects"
-    actions = [
-      "s3:PutObject",
-      "s3:RestoreObject",
-      "s3:DeleteObject",
-      "s3:DeleteObjectVersion",
-    ]
-    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
+    sid       = "RetrieveArchivedObjectsAsPersonalOwner"
+    actions   = ["s3:RestoreObject"]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/*"]
 
     condition {
       test     = "StringEquals"
-      variable = "aws:PrincipalTag/global_access"
-      values   = ["write"]
-    }
-  }
-
-  # The owner's own archived part, with the personal folder's `personal` tag.
-  statement {
-    sid       = "ListOwnArchivedFolder"
-    actions   = ["s3:ListBucket", "s3:ListBucketVersions"]
-    resources = [data.aws_s3_bucket.files.arn]
-
-    condition {
-      test     = "StringLike"
-      variable = "s3:prefix"
-      values   = ["Archived/Personal/$${aws:PrincipalTag/email}/", "Archived/Personal/$${aws:PrincipalTag/email}/*"]
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
     }
 
     condition {
@@ -251,15 +250,39 @@ data "aws_iam_policy_document" "authenticated" {
   }
 
   statement {
+    sid = "ManageArchivedSharedObjects"
+    actions = [
+      "s3:PutObject",
+      "s3:DeleteObject",
+    ]
+    resources = ["${data.aws_s3_bucket.files.arn}/Archived/Global/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/global_access"
+      values   = ["write"]
+    }
+  }
+
+  statement {
     sid = "ManageOwnArchivedObjects"
     actions = [
-      "s3:GetObject",
       "s3:PutObject",
-      "s3:RestoreObject",
       "s3:DeleteObject",
-      "s3:DeleteObjectVersion",
     ]
     resources = ["${data.aws_s3_bucket.files.arn}/Archived/Personal/$${aws:PrincipalTag/email}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/archive"
+      values   = ["yes"]
+    }
 
     condition {
       test     = "StringEquals"

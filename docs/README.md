@@ -18,7 +18,7 @@ Routing, not content. Find the row for your code path or task, then read only th
 | Infrastructure rules: `infra/` | Any change under `infra/` | [../infra/CLAUDE.md](../infra/CLAUDE.md) | Terraform area rules |
 | Pipelines, deploy, PR checks, lint: `ci/`, `scripts/`, `.github/workflows/`, `*/.oxlintrc.json` | Changing CI, deploy or lint | [deployment.md](deployment.md) | Operating the deploy and its troubleshooting |
 | PWA, manifest, icons: `web/public/`, `web/index.html` | Changing install-to-home-screen behaviour | [adr/0007-pwa-without-offline-cache.md](adr/0007-pwa-without-offline-cache.md) | No offline cache decision |
-| Any change, architecture checklist | Every pull request | [architecture/architecture-contract.md](architecture/architecture-contract.md) | The checklist for the PR description |
+| Any change, architecture checklist | Every pull request | [architecture/architecture-contract.md](architecture/architecture-contract.md) | The checklist for the PR description; [`.github/pull_request_template.md`](../.github/pull_request_template.md) holds a copy |
 | Components and config flow | Adding or moving a component, or changing config or pipelines | [architecture/system-design.md](architecture/system-design.md) | Components, trust boundaries, config flow, deployment design |
 | Architecture definition | Architecture-level questions | [architecture/architecture-definition.md](architecture/architecture-definition.md) | TOGAF definition of the system |
 | Quality attributes and requirements | Weighing a trade-off | [architecture/architecture-requirements.md](architecture/architecture-requirements.md) | Requirements and their priority |
@@ -29,5 +29,5 @@ Routing, not content. Find the row for your code path or task, then read only th
 | Security | Security review or hardening | [security/assessment-2026-11.md](security/assessment-2026-11.md) | Security assessment and findings |
 | Setup from scratch | Standing up a new install | [guides/setup-from-scratch.md](guides/setup-from-scratch.md) | Step-by-step setup |
 | Operating it | Day-to-day operations or troubleshooting | [deployment.md](deployment.md) | Operations and the end-to-end test checklist |
-| Project terms | Unfamiliar term in code or docs | [../GLOSSARY.md](../GLOSSARY.md) | Definitions of project terms |
+| Project terms | Unfamiliar term in code or docs | [../GLOSSARY.md](../GLOSSARY.md) | Definitions of project terms, including the access roles |
 | Architecture decisions | Before changing an area | [adr/README.md](adr/README.md) | One row per ADR, with the code paths it governs |

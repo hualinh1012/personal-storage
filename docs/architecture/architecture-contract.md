@@ -5,7 +5,7 @@ The agreement on how changes to Family Drive conform to its architecture
 ([architecture-requirements.md](architecture-requirements.md)). In TOGAF this governs implementation;
 here it is scaled to a project with one owner, occasional contributors and coding agents.
 
-- **Version:** 1.0, 14 November 2026.
+- **Version:** 1.1, 8 December 2026 (1.0: 14 November 2026).
 - **Applies to:** every change merged into `develop` (and so released to `main`): code, Terraform, pipelines, IAM policies, docs.
 
 ## 1. Parties and roles
@@ -35,12 +35,16 @@ here it is scaled to a project with one owner, occasional contributors and codin
    [deployment.md](../deployment.md).
 6. **No secrets in the repository.** Values go to SSM or the environment's secrets, never into code,
    docs, tickets or commit messages.
-7. **The storage rules** hold: no archive tier, and no Glacier class outside `Archived/` (ADR 0013, 0022); never suspend versioning;
+7. **The storage rules** hold: no archive tier, and no Glacier class outside `Archived/` (ADR 0013, 0022, 0024); never suspend versioning;
    `prevent_destroy` stays on foundation resources.
 
 ## 3. Conformance checklist (every PR)
 
-Copy into the PR description and tick what applies; explain any box left unticked.
+Copy into the PR description and tick what applies; explain any box left unticked. The pull-request
+template ([`.github/pull_request_template.md`](../../.github/pull_request_template.md)) holds a copy.
+
+**Exempt:** Dependabot's dependency-update PRs. They change only versions in lockfiles, manifests and
+pinned actions, and the CI workflow checks them like any PR. The owner still reviews each one.
 
 ```markdown
 ### Architecture conformance
@@ -75,8 +79,8 @@ Only the owner grants a waiver.
 | When | What |
 |---|---|
 | Every new ADR | Update the ADD (principles, decisions table) and any ARS rows it touches |
-| A feature ticket closes | Update its ARS row's status and the ADD gap analysis |
-| A Storage Browser (`@aws-amplify/ui-react-storage`) upgrade | Re-check the custom parts listed in CLAUDE.md and the playground |
+| A feature ticket closes | Update its ARS row's status and the gap in the current [target](target/README.md) |
+| A Storage Browser (`@aws-amplify/ui-react-storage`) upgrade | Re-check the custom parts listed in [`web/CLAUDE.md`](../../web/CLAUDE.md) and the playground |
 | Every 3 months, or before inviting new people | Re-read the ADD and ARS; re-run `npm audit` and the security checks; confirm accepted risks still stand |
 | A security incident | Revisit the security architecture (ADD §7) and the assessment |
 
@@ -90,3 +94,4 @@ Only the owner grants a waiver.
 | [system-design.md](system-design.md) | The detailed cross-cutting design | Kept current by each PR |
 | [`docs/features/`](../features/) | Per-feature technical detail | Kept current by each PR |
 | [`docs/adr/`](../adr/) | Individual decisions | Owner |
+| [`web/CLAUDE.md`](../../web/CLAUDE.md), [`infra/CLAUDE.md`](../../infra/CLAUDE.md) | Area rules for the SPA and the Terraform stacks, as one-line rules for agents | Owner |

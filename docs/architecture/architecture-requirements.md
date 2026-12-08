@@ -5,8 +5,9 @@ What Family Drive must do and how well, as the measurable companion to
 section and to the ticket or feature doc that delivers it. [architecture-contract.md](architecture-contract.md)
 says how changes are checked against this document.
 
-- **Version:** 1.0, 14 November 2026.
-- **Status column:** **Met** (in `main`), **Open** (ticket pending), **Accepted gap** (deliberately not met).
+- **Version:** 1.1, 8 December 2026 (1.0: 14 November 2026). Describes `develop` at `f95f4ff` plus the change that
+  stops Unarchive from erasing versions.
+- **Status column:** **Met** (in `develop`), **Open** (ticket pending), **Accepted gap** (deliberately not met).
 
 ## 1. Functional requirements
 
@@ -17,8 +18,8 @@ says how changes are checked against this document.
 | FR-01 | People sign in with Google; there is no other sign-in or self sign-up. | §3, §7 | [auth-and-access.md](../features/auth-and-access.md) | Met |
 | FR-02 | Only emails on the allowlist, verified by Google, get in; others see an access-denied page. | §3 | ADR 0003, [auth-and-access.md](../features/auth-and-access.md) | Met |
 | FR-03 | Removing an email from the allowlist ends that person's access without deleting anything. | §3 | ADR 0003 (pre token generation on every refresh) | Met |
-| FR-04 | Each person can have read or write access to the shared drive, and optionally a personal folder and trash management. | §3 | #15, ADR 0010, ADR 0011 | Met |
-| FR-05 | The owner changes people and access levels through configuration (SSM) and a pipeline run, with no admin screen. | §2 P4 | ADR 0010, [deployment.md](../deployment.md) | Met |
+| FR-04 | Each person can have read or write access to the shared drive, and optionally a personal folder, trash management and the Archived folder. | §3 | #15, ADR 0010, ADR 0011, ADR 0024 | Met |
+| FR-05 | The owner changes people and access levels through configuration (SSM `/shared-infra/apps/family-drive/allowed_emails` and `/access`, in `aws-shared-infra`), with no admin screen and no deploy: the shared triggers read them on every sign-in and refresh. | §2 P4 | ADR 0010, ADR 0023, [deployment.md](../deployment.md) | Met |
 
 ### Files
 
@@ -36,18 +37,26 @@ says how changes are checked against this document.
 
 | ID | Requirement | ADD | Delivered by | Status |
 |---|---|---|---|---|
-| FR-20 | A person with a personal folder can do everything there; nobody else can open it from the app. | §3, §7 | #14, ADR 0009, [personal-folders.md](../features/personal-folders.md) | Met |
+| FR-20 | A person with a personal folder can do everything there; nobody else can open it from the app. Files the owner archives are visible to everyone with `archive` (ADR 0024), and Archive says so. | §3, §7 | #14, ADR 0009, ADR 0024, [personal-folders.md](../features/personal-folders.md) | Met |
 | FR-21 | Delete in the app moves files to a Deleted folder instead of removing them. | §3 | #24, ADR 0011 | Met |
 | FR-22 | Trash managers can restore (never over an existing file), delete permanently and empty the Deleted folder. | §3 | #24, [deleted-folder.md](../features/deleted-folder.md) | Met |
 | FR-23 | Files in the Deleted folder are removed automatically after 30 days, and the app says so. | §4 | #25, ADR 0012 | Met |
-| FR-24 | An overwritten file, or one deleted outside the app, can be recovered for 30 days. | §4 | ADR 0006, [storage-and-retention.md](../features/storage-and-retention.md) | Met (console only) |
+| FR-24 | An overwritten file, or one deleted outside the app, can be recovered for 30 days. | §4 | ADR 0006, ADR 0020, #100, [storage-and-retention.md](../features/storage-and-retention.md) | Partly met: recoverable in the console. IAM (version list and read for writers), `DriveStorage.restoreVersion` and the `restoreVersions` capability exist (#100), but no feature uses them, so there is no restore in the app ([target 1.1.0](target/1.1.0.md), G4) |
+
+### Archive
+
+| ID | Requirement | ADD | Delivered by | Status |
+|---|---|---|---|---|
+| FR-25 | People with `archive` and write on a file's place can archive it: it moves to `Archived/<original key>` in S3 Glacier Deep Archive. Archive warns when a file comes from a personal folder. | §3, §4 | ADR 0022, ADR 0024, [archived-folder.md](../features/archived-folder.md) | Met |
+| FR-26 | People with `archive` who write somewhere can retrieve any archived file (Bulk, readable for 7 days),, always after a confirmation (retrieval is billed). | §3 | ADR 0022, ADR 0024, [archived-folder.md](../features/archived-folder.md) | Met |
+| FR-27 | People with `archive` and write on a file's original place can unarchive a retrieved file: it is copied back, never over an existing file, and the archived key is deleted. The archived version stays noncurrent for 30 days. | §3, §4 | ADR 0022, ADR 0024, [archived-folder.md](../features/archived-folder.md) | Met |
 
 ### Experience
 
 | ID | Requirement | ADD | Delivered by | Status |
 |---|---|---|---|---|
 | FR-30 | The app can be installed on a phone's home screen. | §5 | ADR 0007 | Met |
-| FR-31 | The app looks and works like Google Drive (sidebar, "+ New", search, type icons), with its own branding. | §3, §8 | #13 | Open |
+| FR-31 | The app looks and works like Google Drive (sidebar, "+ New", search, type icons), with its own branding. | §3 | #13 (closed), ADR 0015, [drive-ui.md](../features/drive-ui.md) | Met |
 
 ## 2. Non-functional requirements
 
@@ -70,7 +79,7 @@ says how changes are checked against this document.
 |---|---|---|---|---|
 | NFR-P1 | A removed person loses access quickly. | Within about 2 hours, or at once by deleting their Cognito user | ADR 0003 | Met |
 | NFR-P2 | The Google token isn't stored or sent anywhere but Google. | In memory only; `driveClient.ts` the only caller | ADR 0008 | Met |
-| NFR-P3 | Logs hold no file contents and no tokens. | Trigger Lambdas log errors and one usage line with the email; never tokens or file names | [auth-and-access.md](../features/auth-and-access.md) | Met |
+| NFR-P3 | Logs hold no file contents and no tokens. | The trigger Lambdas (in `aws-shared-infra`) log errors and one usage line with the app and the email; never tokens or file names. This repository writes no logs | ADR 0019, ADR 0023, [auth-and-access.md](../features/auth-and-access.md) | Met |
 
 ### Availability and recoverability
 
@@ -78,9 +87,9 @@ says how changes are checked against this document.
 |---|---|---|---|---|
 | NFR-A1 | Every file outside the Archived folder is always readable at once. | No archive storage class or archive tier outside `Archived/` | ADR 0013, ADR 0022 | Met |
 | NFR-A2 | Rebuilding the app never touches the files or settings. | App stack destroy and redeploy keeps the foundation | ADR 0004 | Met |
-| NFR-A3 | Mistakes are recoverable for 30 days. | Versioning + Deleted folder | ADR 0006, 0011, 0012 | Met |
+| NFR-A3 | Mistakes are recoverable for 30 days. | Versioning (including the archived version after Unarchive) + Deleted folder | ADR 0006, 0011, 0012 | Met |
 | NFR-A4 | The files survive loss of the bucket or the account. | Independent backup | #54 | Accepted gap (cost) |
-| NFR-A5 | Misuse or failure is noticed promptly. | Trail, alarms, budget alert | #56, #98 | Partly met: budget alert in place (#98); trail and alarms remain an accepted gap (cost) |
+| NFR-A5 | Misuse or failure is noticed promptly. | Trail, alarms, budget alert | #56, #98, ADR 0023 | Partly met: budget alerts are in `aws-shared-infra` (`foundation/budget.tf`, #98); trail and alarms remain an accepted gap (cost) |
 
 ### Cost
 
@@ -88,7 +97,7 @@ says how changes are checked against this document.
 |---|---|---|---|---|
 | NFR-C1 | Nothing costs money while idle except storage. | No servers, databases or always-on services | ADR 0001 | Met |
 | NFR-C2 | Storage gets cheaper for files nobody opens. | Intelligent-Tiering on `Global/` and `Personal/` | #18, ADR 0013 | Met |
-| NFR-C3 | Running cost stays at a few dollars a month for a family's files. | See [storage-and-retention.md](../features/storage-and-retention.md#cost) | ADD §1 | Met (budget alert: #98, NFR-A5) |
+| NFR-C3 | Running cost stays at a few dollars a month for a family's files. | See [storage-and-retention.md](../features/storage-and-retention.md#cost) | ADD §1 | Met (budget alert in `aws-shared-infra`: #98, NFR-A5) |
 
 ### Performance and limits
 
@@ -135,9 +144,10 @@ How to check that the build matches this specification:
 
 | Check | Covers | How |
 |---|---|---|
-| Unit tests pass | FR-02–FR-04, FR-12–FR-16, FR-20–FR-23, NFR-S3, NFR-L1, NFR-L3, NFR-L4 | `npm test` in `web` (also run by the app pipeline); the triggers' tests in `aws-shared-infra` |
-| Terraform is valid and its preconditions pass | FR-05, NFR-A2, C-7 | `terraform validate` offline; `terraform plan` in the pipeline |
-| Playground at every access level | FR-04, FR-10–FR-16, FR-21–FR-22, NFR-B2 | `/playground.html?view=drive&access=…`, desktop and phone width |
+| Unit tests pass | FR-02–FR-04, FR-12–FR-16, FR-20–FR-23, FR-25–FR-27, NFR-S3, NFR-L1, NFR-L3, NFR-L4 | `npm test` in `web` (also run by the app pipeline); the triggers' tests in `aws-shared-infra` |
+| Terraform is valid and its preconditions pass | NFR-A2, the custom domain inputs (ADR 0014), the shared sign-in lookups (ADR 0025) | `terraform validate` offline; `terraform plan` in the pipeline |
+| The `access` value is well formed | FR-04, FR-05, C-7 | **Nothing checks it before a deploy** (ADR 0023). The shared triggers' parser throws on a malformed value, so every Family Drive sign-in fails until it's fixed; check by signing in after each change |
+| Playground at every access level | FR-04, FR-10–FR-16, FR-21–FR-22, FR-25–FR-27, NFR-B2 | `/playground.html?view=drive&access=…`, desktop and phone width |
 | End-to-end checklist after a deploy | all FR, NFR-S1, NFR-S2, NFR-P1, NFR-A1, NFR-B1–B2 | [deployment.md](../deployment.md#end-to-end-test-checklist) |
 | IAM simulator checks | NFR-S1, FR-20 | [personal-folders.md](../features/personal-folders.md#inspect-and-operate) |
 | Security review | NFR-S1–S8 | [security assessment](../security/assessment-2026-11.md); its open tickets |

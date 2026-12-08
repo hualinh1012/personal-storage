@@ -18,16 +18,48 @@ A one-off review of Family Drive across code, infrastructure, pipelines and supp
 | ID | Finding | Severity | Likelihood | Follow-up |
 |---|---|---|---|---|
 | S1 | `main` has no branch protection, and every push to it deploys to AWS | High | Low | #52, **fixed** (connector scope accepted) |
-| S2 | The app pipeline's IAM policy allows escalation to account admin | High | Low | #53 |
+| S2 | The app pipeline's IAM policy allows escalation to account admin | High | Low | #53, **fixed** (permissions boundary) |
 | S3 | The family's files have no backup outside the bucket, and the foundation pipeline can expose or wipe them | High | Low | #54, **accepted** (won't fix: cost) |
-| S4 | No Content Security Policy, while tokens and AWS credentials sit in `localStorage` | Medium | Low | #55 |
+| S4 | No Content Security Policy, while tokens and AWS credentials sit in `localStorage` | Medium | Low | #55, **fixed** (CSP report-only until `csp_enforce`) |
 | S5 | No detection or response: no trail or alarms in code (a budget alert exists, #98), and no runbook for a compromised account | Medium | Medium | #56, **accepted** (won't fix: cost) |
-| S6 | Production trusts `http://localhost:5173` (Cognito callbacks, S3 CORS, Google origins) | Low | Low | #57 |
-| S7 | Small hardening gaps: app client `write_attributes`, bucket object ownership, Cognito/CloudFront `Resource: "*"` | Low | Low | #58 |
+| S6 | Production trusts `http://localhost:5173` (Cognito callbacks, S3 CORS, Google origins) | Low | Low | #57, **fixed** (`dev_origin` empty by default) |
+| S7 | Small hardening gaps: app client `write_attributes`, bucket object ownership, Cognito/CloudFront `Resource: "*"` | Low | Low | #58, **fixed** (listing the files bucket accepted) |
 
 Nothing was found that an outsider (a Google user who isn't on the allowlist) can exploit. The
 high findings all start with someone who can push to `main` or holds admin rights in the AWS
 account, which today means the owner's GitHub or AWS account being compromised.
+
+## Update, 8 December 2026
+
+This assessment is a dated record: the findings below are left as written. Since then:
+
+- **S2 (#53):** every role the app stack creates has the `family-drive-boundary` permissions boundary
+  (`infra/foundation/boundary.tf`; S3 on the files bucket's four prefixes only). The app pipeline
+  can create or change a `family-drive-*` role only with it (`AppRolesOnlyWithBoundary` in
+  `ci/iam/app-pipeline-identity-policy.json`), and is denied removing or replacing it.
+- **S4 (#55):** the CSP and `Permissions-Policy` are in `infra/web.tf` (`local.csp`,
+  `local.permissions_policy`). The CSP is sent report-only while `csp_enforce` is `false`.
+- **S6 (#57):** `dev_origin` in `infra/variables.tf` is empty by default, so production trusts
+  only `local.app_url`.
+- **S7 (#58):** all three buckets declare `aws_s3_bucket_ownership_controls` (`infra/web.tf`,
+  `infra/foundation/files.tf`, `state.tf`). The app pipeline's CloudFront statements that change a
+  distribution are scoped by the `Project = family-drive` tag (`ci/iam/app-pipeline-policy.json`);
+  only CloudFront's list actions keep `Resource: "*"`. The pipeline now only reads Cognito. The app
+  client, and its `write_attributes`, now live in `aws-shared-infra` and aren't verified here.
+- **Sign-in moved to `aws-shared-infra`** ([ADR 0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md)).
+  `infra/auth.tf` and the trigger Lambdas are gone from this repository, and nothing here reads the
+  Google client secret any more, so it is no longer in this app's Terraform state. The
+  `functions/allowlist/` lockfile is gone too: only `web/package-lock.json` remains.
+- **AWS-0013 (TLS minimum):** the custom domain is live (`drive.linhwas.dev`), and with one set
+  `infra/web.tf` uses `TLSv1.2_2021`. Resolved for this deployment. The `#trivy:ignore:AWS-0013`
+  stays, because without a custom domain the default certificate still can't raise the minimum.
+- **The deploy pipelines start only by hand** (`deploy.yml` **Run workflow** on `main`,
+  [ADR 0017](../adr/0017-github-actions-starts-codepipeline-with-oidc.md)): a push to `main` deploys
+  nothing. `ci/pipeline.sh` is now `ci/apply-app.sh`.
+- **Archived folder** (`Archived/`, ADR 0022, 0024) is a fourth prefix. `s3:DeleteObjectVersion` is
+  granted only on `Deleted/`: Unarchive does a plain delete, and the archived version stays
+  recoverable for 30 days like any other. So versioning covers `Archived/` too, and "can't delete a
+  version outside `Deleted/`" (Identity and access, below) still holds.
 
 ## Threat model
 
@@ -78,7 +110,7 @@ GitHub App stays installed for all repositories (the owner needs it elsewhere). 
 checks wait for CI (#22).
 
 **Evidence:** the GitHub API reports `main` as `protected=false` and the repository is public.
-The app pipeline runs `ci/pipeline.sh` on every push to `main`, and the foundation pipeline
+The app pipeline runs `ci/pipeline.sh` (historical: now `ci/apply-app.sh`, started by hand) on every push to `main`, and the foundation pipeline
 runs `infra/foundation/bootstrap.sh` with `AUTO_APPROVE=1` on pushes touching `infra/foundation/**`
 ([setup guide](../guides/setup-from-scratch.md) steps 4 and 7). Neither has an approval stage (the foundation one is
 "optional but recommended").
@@ -116,7 +148,7 @@ allows only what the app's roles need (S3 on the files bucket prefixes, CloudWat
 `/aws/lambda/family-drive-*`), and add `"Condition": {"StringEquals": {"iam:PermissionsBoundary": "<boundary arn>"}}`
 to `iam:CreateRole`, `iam:PutRolePolicy`, `iam:AttachRolePolicy` and `iam:UpdateAssumeRolePolicy`.
 Deny `iam:DeleteRolePermissionsBoundary` and `iam:PutRolePermissionsBoundary` outright. Set
-`permissions_boundary` on the three roles in `infra/auth.tf` and `infra/identity.tf`.
+`permissions_boundary` on the three roles in `infra/auth.tf` (historical: removed by ADR 0023) and `infra/identity.tf`.
 
 ### S3. The family's files have no backup outside the bucket, and the foundation pipeline can expose or wipe them (High / Low)
 
@@ -210,7 +242,7 @@ session also needs a specific step: Identity Pool credentials can't be invalidat
 
 ### S6. Production trusts `http://localhost:5173` (Low / Low)
 
-**Evidence:** `infra/variables.tf` `dev_origin` is used in `infra/auth.tf` (`callback_urls`,
+**Evidence:** `infra/variables.tf` `dev_origin` is used in `infra/auth.tf` (historical: removed by ADR 0023; `callback_urls`,
 `logout_urls`) and `infra/storage.tf` (CORS origins). The [setup guide](../guides/setup-from-scratch.md) step 10 adds
 `http://localhost:5173` as a Google Authorized JavaScript origin and to the API key's website
 restriction.
@@ -226,7 +258,7 @@ entries from the Google OAuth client and API key in production.
 
 ### S7. Small hardening gaps (Low / Low)
 
-- **App client `write_attributes`:** `aws_cognito_user_pool_client.web` in `infra/auth.tf` doesn't
+- **App client `write_attributes`:** `aws_cognito_user_pool_client.web` in `infra/auth.tf` (historical: removed by ADR 0023) doesn't
   set `write_attributes`, which defaults to every writable attribute. Today nothing can use it: the
   client doesn't grant the `aws.cognito.signin.user.admin` scope (`web/src/session.ts` explains
   why), and a changed email would lose `email_verified`. But the `email` attribute keys personal
@@ -274,7 +306,7 @@ entries from the Google OAuth client and API key in production.
   - with `trash`, read and purge every version under `Deleted/`, including other people's deleted
     personal files (accepted, ADR 0011).
   They cannot: list or read another person's folder, read `Deleted/` without `trash`, delete a
-  version outside `Deleted/`, or touch anything outside the three prefixes.
+  version outside `Deleted/`, or touch anything outside the four prefixes (three at the time; `Archived/` came later).
 
 ### S3
 

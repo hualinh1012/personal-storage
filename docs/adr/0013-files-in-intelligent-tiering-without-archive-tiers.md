@@ -1,6 +1,8 @@
 # Files move to S3 Intelligent-Tiering, with its archive tiers off
 
-> Partly superseded by [ADR 0022](0022-archived-folder-in-glacier-deep-archive.md): files the family archives go to the Archived folder in Glacier Deep Archive. `Global/` and `Personal/` stay in Intelligent-Tiering without archive tiers.
+> Partly superseded by [ADR 0022](0022-archived-folder-in-glacier-deep-archive.md): files a person archives go to the Archived folder in Glacier Deep Archive. `Global/` and `Personal/` stay in Intelligent-Tiering without archive tiers.
+>
+> Amended 2026-12-08: since [ADR 0024](0024-one-archived-folder-behind-an-archive-flag.md), only people with the `archive` flag can archive, and the Archived folder is one folder for everyone who has it.
 
 The files bucket's current versions under `Global/` and `Personal/` move to **S3 Intelligent-Tiering** through a lifecycle transition at 0 days (`infra/foundation/files.tf`, rules `intelligent-tiering-global` and `intelligent-tiering-personal`). Most family files are rarely opened after the first weeks. Intelligent-Tiering moves those to its Infrequent Access tier (about 40% cheaper) after 30 days without a read and to Archive Instant Access (about 68% cheaper) after 90, and moves a file back to Frequent Access when someone opens it.
 

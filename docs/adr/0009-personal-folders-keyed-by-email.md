@@ -1,5 +1,7 @@
 # Personal folders are keyed by email, enforced with principal tags
 
+> Amended 2026-12-08 by [0023](0023-sign-in-moves-to-aws-shared-infra.md): the Identity Pool now lives in `aws-shared-infra` (`identity_pool.tf`, in its disposable root stack), not in Family Drive's app stack. The reasoning still holds: destroying that stack gives the pool a new ID and new identity IDs, while emails survive it.
+
 Each family member gets a private folder at `Personal/<email>/` next to the shared drive (`Global/`), issue #14. In the app only its owner can list, open, upload to or delete from it. The AWS account owner still sees everything in the console: the restriction is app-only.
 
 The Identity Pool passes the ID token's `email` claim to STS as the session tag `email` (`aws_cognito_identity_pool_provider_principal_tag`, `use_defaults = false`). The authenticated role allows listing `Personal/${aws:PrincipalTag/email}/` and object access to `Personal/${aws:PrincipalTag/email}/*`, nothing else under `Personal/`. A request for someone else's folder gets AccessDenied from S3, whatever the browser sends.

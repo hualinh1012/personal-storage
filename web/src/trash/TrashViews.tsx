@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useDriveHost } from "../driveHost/hostContext";
 import { useStableItems } from "../driveHost/stableItems";
-import { failureLines as hostFailureLines, type BrowserParts, type Task } from "../driveHost/storageBrowser";
+import { failureLines as hostFailureLines, keyOfTask, type BrowserParts, type Task } from "../driveHost/storageBrowser";
 import { emptyDeleted, type EmptySummary, type TrashOps } from "./trash";
 import { DELETE_PERMANENTLY_ACTION, RESTORE_ACTION } from "./actions";
 
@@ -28,7 +28,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Failed items with the reason, since the tasks table only shows a status. */
 export function failureLines(tasks: Task[]): string[] {
-  return hostFailureLines(tasks, (data) => (data as { key?: string }).key, "Failed.");
+  return hostFailureLines(tasks, (data) => keyOfTask({ data }), "Failed.");
 }
 
 /** Items done with a note (left alone on purpose, e.g. already being retrieved), as "name: note" lines. */
@@ -36,7 +36,7 @@ export function noteLines(tasks: Task[]): string[] {
   return tasks
     .filter((t) => t.status === "COMPLETE" && t.message)
     .map((t) => {
-      const key = ((t.data as { key?: string }).key ?? "").replace(/\/$/, "");
+      const key = (keyOfTask(t) ?? "").replace(/\/$/, "");
       return `${key.slice(key.lastIndexOf("/") + 1)}: ${t.message}`;
     });
 }

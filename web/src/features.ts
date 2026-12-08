@@ -5,7 +5,6 @@
  */
 import type { Access } from "./access";
 import { archiveFeature } from "./archive/feature";
-import { archivedFolderFeature, withArchivedTopLevel } from "./archive/folderFeature";
 import type { DriveFeature } from "./driveHost/feature";
 import { uploadFeature } from "./driveHost/uploadFeature";
 import { editFeature } from "./edit/feature";
@@ -32,9 +31,7 @@ export interface DriveFeatureInputs {
 export function driveFeatures({ email, access, storage, googleImport, deletedRetentionDays }: DriveFeatureInputs): DriveFeature[] {
   return [
     previewFeature,
-    // Before the pager, so the pager's count sees the Archived folder's top level too.
-    archivedFolderFeature(email, access),
-    pagerFeature(withArchivedTopLevel(storage, email, access)),
+    pagerFeature(storage),
     uploadFeature,
     moveFeature(storage),
     googleImportFeature(googleImport),

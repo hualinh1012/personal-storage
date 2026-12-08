@@ -59,7 +59,7 @@ describe("the Archived folder's listing", () => {
 });
 
 describe("archiveFeature in Archived/", () => {
-  const access = { globalWrite: true, personal: true, trash: true };
+  const access = { globalWrite: true, personal: true, trash: true, archive: true };
   const memory = memoryDriveStorage([
     { key: "Archived/Global/a.mp4", body: "a", storageClass: "DEEP_ARCHIVE" },
     { key: "Archived/Global/b.md", body: "b", storageClass: "DEEP_ARCHIVE", retrieval: { readyAt: new Date(0), expiresAt: new Date(Date.now() + 86_400_000) } },

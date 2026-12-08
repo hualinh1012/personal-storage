@@ -6,24 +6,30 @@ file can't be read until it is **retrieved** (about 48 hours, then readable for 
 then be **unarchived** back to where it was. This is the technical reference for someone changing
 this code or infrastructure. The decision is
 [ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md), which partly supersedes
-[ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md). The work was
-tracked in #125 (slices #126–#133).
+[ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md); who can do what is
+[ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md). The work was tracked in #125
+(slices #126–#133); one shared folder behind the `archive` flag is #208.
 
 Keep this file in step with the code: change it in the same PR as any change to the Archived folder.
 
 ## 1. Purpose and user-facing behaviour
 
-**Everyone** sees **Archived** on Home and in the sidebar, between **My files** and **Deleted**.
-Its top level shows the parts the person may open:
-- `Global/`: files archived from the shared drive, for everyone who reads the shared drive;
-- `Personal/<email>/`: their own archived files, only with a personal folder (`personal`).
+**Archived is one folder.** Everyone with the `archive` flag sees it on Home and in the sidebar,
+between **My files** and **Deleted**, and sees all of it: files archived from the shared drive
+(`Global/…`) and from every person's personal folder (`Personal/<email>/…`). Its top level is
+listed from S3 like any folder. People without `archive` don't see it and can't archive.
 
-**Writers** (`global_access` = `write` in the shared drive, `personal` = `yes` in their own folder):
-- **Archive** in the ⋮ menu (and the selection toolbar) of the shared drive and their own folder,
-  for files and folders. It always asks first: "Archive N items? Archived files take up to 48
-  hours to retrieve, and are billed for at least 180 days." It ends with "N items archived." or
-  the reasons some weren't.
-- In `Archived/`, wherever they could write the original place: **Retrieve** and **Unarchive**.
+**With `archive`:**
+- **Archive** in the ⋮ menu (and the selection toolbar) of the shared drive (with `global_access` =
+  `write`) and their own folder (with `personal` = `yes`), for files and folders. It always asks
+  first: "Archive N items? Archived files take up to 48 hours to retrieve, and are billed for at
+  least 180 days." When a selected item is in their personal folder it adds: "Everyone who can open
+  Archived will see files archived from your folder." It ends with "N items archived." or the
+  reasons some weren't.
+- **Retrieve** anywhere in `Archived/`, for anyone who writes the shared drive or has a personal
+  folder, including files archived from someone else's folder.
+- **Unarchive** where they could write the original place: files from `Global/` with `global_access`
+  = `write`, and files from their own folder. Nobody unarchives into someone else's folder.
 
 **In `Archived/`**, for everyone who can open it:
 - A note above the list: "Files here are in deep storage. Retrieving one takes up to 48 hours;
@@ -62,9 +68,10 @@ Personal/b@x.com/tax 2019.pdf  → Archived/Personal/b@x.com/tax 2019.pdf
   is already archived at …"). It never overwrites.
 - **Folders:** placeholders (`…/name/`) aren't archived; they're removed once every file under
   them has moved, so empty folders disappear on Archive.
-- **The top level** (`Archived/` itself) is never listed in S3: IAM allows no listing there, since
-  it would show every personal part's email. The app draws it from the Location policy
-  (`archivedFolders()`).
+- **The top level** (`Archived/` itself) is listed from S3 like any folder: `archive` holders may
+  list all of `Archived/`, every person's email in `Personal/<email>/` included (ADR 0024).
+- **No migration:** the layout is the same as before #208, so files archived earlier are already
+  where the single folder expects them.
 
 ### Storage class and retrieval
 
@@ -83,7 +90,7 @@ Personal/b@x.com/tax 2019.pdf  → Archived/Personal/b@x.com/tax 2019.pdf
 |---|---|---|
 | `deep-archive-archived-folder` | `Archived/` | Current versions transition to `DEEP_ARCHIVE` at 0 days: a backstop for anything that lands there in another class |
 | `intelligent-tiering-global` / `-personal` | `Global/`, `Personal/` only | Never match `Archived/` |
-| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire after 30 days, including the one Archive leaves at the original key |
+| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire after 30 days, including the one Archive leaves at the original key and the one Unarchive leaves under `Archived/`; a delete marker left with no versions behind it is removed (`expired_object_delete_marker`) |
 | `abort-incomplete-multipart-uploads` | whole bucket | 7 days |
 
 ### What each action leaves behind
@@ -92,15 +99,19 @@ Personal/b@x.com/tax 2019.pdf  → Archived/Personal/b@x.com/tax 2019.pdf
 |---|---|---|
 | **Archive** | a delete marker; the file's last version is noncurrent for 30 days (in its old class) | the archived copy, current, in Deep Archive |
 | **Retrieve** | unchanged | the same object, plus a temporary readable copy (Standard rates) for 7 days |
-| **Unarchive** | a new current version (Standard, then Intelligent-Tiering) | nothing: every version of the archived key is removed |
+| **Unarchive** | a new current version (Standard, then Intelligent-Tiering) | a delete marker; the archived version is noncurrent for 30 days (still in Deep Archive), then expires, and the marker with it |
 
 ## 3. Access control
 
 ### Session tags
 
-No new flag ([ADR 0010](../adr/0010-per-person-access-levels-in-ssm.md)): `global_access` and
-`personal` decide who archives, retrieves and unarchives, exactly as they decide who writes the
-original place ([auth-and-access.md](auth-and-access.md#id-token-claims-and-principal-tags)).
+The `archive` flag (`"archive": true` in SSM `/shared-infra/apps/family-drive/access`, claim and
+session tag `archive` = `yes`; [ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md))
+decides who sees the Archived folder. With it, `global_access` and `personal` decide who archives,
+retrieves and unarchives, as they decide who writes the original place
+([auth-and-access.md](auth-and-access.md#id-token-claims-and-principal-tags)). The flag is parsed
+by the Family Drive mapper in `aws-shared-infra` and must be in its identity pool's
+`principal_tags`; without the tag nobody sees Archived.
 
 ### IAM statements
 
@@ -108,12 +119,12 @@ From `aws_iam_role_policy.authenticated` in `infra/identity.tf`:
 
 | Sid | Actions | Resource | Condition | Needed for |
 |---|---|---|---|---|
-| `ListArchivedSharedFolder` | `s3:ListBucket` | the bucket | `s3:prefix` like `Archived/Global/`, `Archived/Global/*` | showing `Archived/Global/`, statuses, Retrieve/Unarchive of folders |
-| `ReadArchivedSharedObjects` | `s3:GetObject` | `Archived/Global/*` | none | `HeadObject` (status, clash check), download once retrieved, Unarchive's copy source |
-| `ListArchivedSharedVersions` | `s3:ListBucketVersions` | the bucket | same prefixes; `global_access` = `write` | Unarchive finding every version to remove |
-| `ManageArchivedSharedObjects` | `s3:PutObject`, `s3:RestoreObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Archived/Global/*` | `global_access` = `write` | Archive's copy in, Retrieve, Unarchive's removal |
-| `ListOwnArchivedFolder` | `s3:ListBucket`, `s3:ListBucketVersions` | the bucket | `s3:prefix` like `Archived/Personal/${aws:PrincipalTag/email}/…`; `personal` = `yes` | the same in your own part |
-| `ManageOwnArchivedObjects` | `s3:GetObject`, `s3:PutObject`, `s3:RestoreObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Archived/Personal/${aws:PrincipalTag/email}/*` | `personal` = `yes` | everything in your own part |
+| `ListArchivedFolder` | `s3:ListBucket` | the bucket | `s3:prefix` like `Archived/`, `Archived/*`; `archive` = `yes` | listing all of Archived, statuses, folders for Retrieve/Unarchive |
+| `ReadArchivedObjects` | `s3:GetObject` | `Archived/*` | `archive` = `yes` | `HeadObject` (status, clash check), download once retrieved, Unarchive's copy source |
+| `RetrieveArchivedObjectsAsSharedWriter` | `s3:RestoreObject` | `Archived/*` | `archive` = `yes`, `global_access` = `write` | Retrieve |
+| `RetrieveArchivedObjectsAsPersonalOwner` | `s3:RestoreObject` | `Archived/*` | `archive` = `yes`, `personal` = `yes` | Retrieve |
+| `ManageArchivedSharedObjects` | `s3:PutObject`, `s3:DeleteObject` | `Archived/Global/*` | `archive` = `yes`, `global_access` = `write` | Archive's copy in, Unarchive's removal |
+| `ManageOwnArchivedObjects` | `s3:PutObject`, `s3:DeleteObject` | `Archived/Personal/${aws:PrincipalTag/email}/*` | `archive` = `yes`, `personal` = `yes` | the same in your own part |
 | `WriteDriveObjects`, `ManageOwnPersonalObjects` | `s3:PutObject`, `s3:DeleteObject`, … | `Global/*`, your own `Personal/…/*` | as before | Archive's removal of the original; Unarchive's copy back |
 
 The permissions boundary `family-drive-boundary` (`infra/foundation/boundary.tf`) allows
@@ -123,21 +134,24 @@ The permissions boundary `family-drive-boundary` (`infra/foundation/boundary.tf`
 
 | UI | Source | Enforced by |
 |---|---|---|
-| Home and the sidebar list Archived for everyone; its top level lists `Global/` and, with `personal`, your own part | `listDriveLocations()`, `archivedFolders()` (`web/src/locationPolicy.ts`), `archivedTopLevel()` (`web/src/archive/folderFeature.ts`) | the `ListArchived*` statements; nobody may list `Archived/` itself |
-| Archive shown where the open folder has `archive` (exactly where `move` is) | `shownWhere("archive")`, checked by the ⋮ menu (`withPolicy`) | `ManageArchived*` `PutObject`, plus the write statements |
-| Retrieve and Unarchive shown where the open folder has `manageArchived` | `shownWhere("manageArchived")`; `locationPolicy()` computes it for the open folder inside `Archived/` | `ManageArchived*` |
+| Home and the sidebar list Archived only with `archive`; S3 lists everything in it | `listDriveLocations()` (`web/src/locationPolicy.ts`) | `ListArchivedFolder`, `ReadArchivedObjects` |
+| Archive shown where the open folder has `archive` (where `move` is, with the flag) | `shownWhere("archive")`, checked by the ⋮ menu (`withPolicy`) | `ManageArchived*` `PutObject`, plus the write statements |
+| Archive warns when a selected item is in a personal folder | `fromPersonalFolder()` in `web/src/archive/ArchiveViews.tsx` | nothing: it's a notice |
+| Retrieve shown where the open folder has `retrieve` (anywhere in `Archived/`, for writers) | `shownWhere("retrieve")`; `locationPolicy()` | `RetrieveArchivedObjects*` |
+| Unarchive shown where the open folder has `unarchive` (some original place under it is writable) | `shownWhere("unarchive")`; `locationPolicy()` | `ManageArchived*`, plus the write statements |
 | No Upload, Create folder, Copy, Move, Edit or Delete in `Archived/` | `locationPolicy()` (kind `archived`: permissions `["get", "list"]`, no `write` or `move`) | `PutObject` is allowed (Archive needs it), so this is display only |
 | Opening and Download blocked until a file is available | `fileStatus` and the `download` override in `web/src/archive/feature.ts` | S3 itself: `InvalidObjectState` |
 | Unarchive refuses targets the person can't write, with a reason | `canWriteAt()`, `cantWriteMessage()` | the write statements |
 
-Storage Browser's own `hide` only sees a location's permission strings, which can't tell a manager's
-`Archived/Global/` from read-only `Global/` (both `get` + `list`). So our actions name the
+Storage Browser's own `hide` only sees a location's permission strings, which can't tell an
+archiver's `Archived/Global/` from read-only `Global/` (both `get` + `list`). So our actions name the
 capability they need (`shownWhere`), and the drive's ⋮ menu checks it against the open folder's
 policy (#127).
 
-With raw credentials a writer can still `DeleteObject`/`DeleteObjectVersion` under their part of
-`Archived/` (Unarchive needs it); versioning is no backstop for `DeleteObjectVersion`. Accepted in
-ADR 0022, like Delete permanently for trash managers.
+With raw credentials an `archive` holder who writes can still `DeleteObject` under the part of
+`Archived/` they can write (Unarchive needs it). That only adds a delete marker: versioning keeps
+the archived version for 30 days, so an admin can recover it meanwhile. Nobody holds
+`s3:DeleteObjectVersion` on `Archived/`; only trash managers hold it, on `Deleted/`.
 
 ## 4. Flows
 
@@ -211,6 +225,10 @@ sequenceDiagram
     Note over S3: about 48 hours later: x-amz-restore ongoing-request="false", expiry-date=…
 ```
 
+"In deep storage" means storage class `DEEP_ARCHIVE` or `GLACIER`: Retrieve accepts both, though
+Archive only ever writes `DEEP_ARCHIVE`. Folders have nothing to retrieve; their placeholders are
+left alone.
+
 ### Unarchive
 
 ```mermaid
@@ -231,32 +249,41 @@ sequenceDiagram
                 U-->>UV: A file with this name is already at …
             else 404
                 U->>S3: CopyObject archived key to original (STANDARD)
-                U->>S3: ListObjectVersions Prefix=archived key
-                U->>S3: DeleteObject with VersionId, for each version of exactly that key
+                U->>S3: DeleteObject archived key (adds a delete marker)
             end
         end
     end
+    opt folder and every file unarchived
+        U->>S3: DeleteObject each folder placeholder (errors ignored)
+    end
     U-->>UV: N items unarchived, M not, with reasons
 ```
+
+- "Not available" applies only to `DEEP_ARCHIVE` and `GLACIER` objects that aren't retrieved. An
+  object under `Archived/` in any other class (one the backstop rule hasn't moved yet) is
+  unarchived without the "retrieve first" check.
+- As with Archive, folder placeholders under a selected folder are removed once every file under
+  it is back, so the empty folder disappears from `Archived/`.
 
 ## 5. Code map
 
 | Area | Files | Tests |
 |---|---|---|
-| Location kind `archived`, capabilities `archive` and `manageArchived`, Home order, top level | `web/src/locationPolicy.ts` (`ARCHIVED_PREFIX`, `locationPolicy`, `shownWhere`, `hiddenHere`, `archivedFolders`) | `web/test/locationPolicy.test.ts` |
+| The `archive` flag | `web/src/access.ts`; the mapper in `aws-shared-infra/functions/cognito-triggers/src/apps/familyDrive.ts` | `web/test/access.test.ts` |
+| Location kind `archived`, capabilities `archive`, `retrieve` and `unarchive`, Home order | `web/src/locationPolicy.ts` (`ARCHIVED_PREFIX`, `locationPolicy`, `shownWhere`, `hiddenHere`) | `web/test/locationPolicy.test.ts` |
 | The ⋮ menu's policy check | `web/src/fileList/actionsStore.ts` (`withPolicy`), `ActionsMenu.tsx`; `composeFeatures().needs` in `web/src/driveHost/feature.ts` | `fileList.test.tsx`, `driveHost.test.tsx` |
-| Top level listed without S3 (and for the pager) | `web/src/archive/folderFeature.ts` | `web/test/archivedFolder.test.ts` |
-| Rules: archive, retrieve, unarchive (over the drive storage, `ArchiveOps`) | `web/src/archive/archive.ts`; reuses `eachFile`, `purge`, `cantWriteMessage` from `web/src/trash/trash.ts` | `web/test/archive.test.ts` |
-| Actions and views (reuse the Deleted folder's batch view) | `web/src/archive/actions.ts`, `ArchiveViews.tsx`; `makeBatchView` in `web/src/trash/TrashViews.tsx` | `archive.test.ts` (wording) |
+| Rules: archive, retrieve, unarchive (over the drive storage, `ArchiveOps`) | `web/src/archive/archive.ts`; reuses `eachFile`, `cantWriteMessage` from `web/src/trash/trash.ts` | `web/test/archive.test.ts` |
+| Actions and views (reuse the Deleted folder's batch view), the personal-folder warning | `web/src/archive/actions.ts`, `ArchiveViews.tsx`; `makeBatchView` in `web/src/trash/TrashViews.tsx` | `archive.test.ts` (wording) |
 | Status per file, Download override, note | `web/src/archive/status.ts`, `web/src/archive/feature.ts` | `web/test/archiveStatus.test.ts` |
 | Status in the list, blocked names | `fileStatus` in `web/src/driveHost/feature.ts` and `DriveView.tsx`; `web/src/fileList/FileTable.tsx`; `.file-status` in `web/src/styles.css` | `fileList.test.tsx` |
 | S3 operations (copy with a storage class, retrieve, status) | `web/src/storage/s3Storage.ts`, `memoryStorage.ts` | `driveStorage.test.ts` (contract), `s3Storage.test.ts` |
 | IAM, boundary, lifecycle | `infra/identity.tf`, `infra/foundation/boundary.tf`, `infra/foundation/files.tf` | `terraform validate`, the table test |
-| Playground | `web/src/playground/mockDrive.ts` (files in all three states; a retrieval finishes after about 5 s) | |
+| Playground | `web/src/playground/mockDrive.ts` (files in all three states, one from another person's folder; a retrieval finishes after about 5 s; `+archive` in `&access=`) | |
 
 ## 6. Configuration
 
-None of its own: no SSM key, no flag, no `config.json` key. The retrieval tier (`Bulk`) and days
+The `archive` flag in SSM `/shared-infra/apps/family-drive/access` (set in `aws-shared-infra`). No
+`config.json` key. The retrieval tier (`Bulk`) and days
 (7) are `RETRIEVAL` in `web/src/archive/archive.ts`.
 
 ## AWS
@@ -277,7 +304,7 @@ None of its own: no SSM key, no flag, no `config.json` key. The retrieval tier (
 | Archive a folder | `ListObjectsV2` (all pages), then the above per file, `DeleteObject` per placeholder |
 | Status in the list | `ListObjectsV2` with `OptionalObjectAttributes: ["RestoreStatus"]` |
 | Retrieve | `HeadObject`, `RestoreObject` (`Days: 7`, `Tier: Bulk`), a `POST ?restore` (allowed by the files bucket's CORS) |
-| Unarchive | `HeadObject` ×2, `CopyObject`, `ListObjectVersions`, `DeleteObject` with `VersionId` |
+| Unarchive | `HeadObject` ×2, `CopyObject`, `DeleteObject` |
 | Browse and download once available | Storage Browser's own handlers |
 
 ### IAM for the pipeline
@@ -288,9 +315,11 @@ boundary policy's new version; the app pipeline already writes the role policy (
 
 ### Deploy order
 
-1. Foundation (the boundary must allow `Archived/*` and `s3:RestoreObject` first, plus the
+1. `aws-shared-infra` (the mapper accepts `archive`, the identity pool maps the `archive` tag),
+   then `"archive": true` in SSM `/access` for the people who should see Archived.
+2. Foundation (the boundary must allow `Archived/*` and `s3:RestoreObject` first, plus the
    lifecycle rule).
-2. The app stack (the role's new statements, the web app).
+3. The app stack (the role's new statements, the web app).
 
 ### Limits and quotas
 
@@ -299,7 +328,7 @@ boundary policy's new version; the app pipeline already writes the role policy (
 | Single `CopyObject` | 5 GB | files over 5 GB can't be archived or unarchived from the app; do it in the console or CLI |
 | Bulk retrieval | up to about 48 hours | the list says Retrieving… until then |
 | Retrieved copy | 7 days | after that the file shows Archived again; retrieve again |
-| `ListObjectsV2` / `ListObjectVersions` page | 1,000 | every page is followed |
+| `ListObjectsV2` page | 1,000 | every page is followed |
 
 ### Observability
 
@@ -321,6 +350,8 @@ Costs relative to the other classes, as in ADR 0013 and ADR 0022:
   rates for its 7 days. Retrieve always confirms first.
 - **Archive's leftover:** the original's noncurrent version stays at the original key, in its old
   class, for 30 days (`expire-noncurrent-versions`), so a file is briefly stored twice.
+- **Unarchive's leftover:** the archived version stays noncurrent in Deep Archive for 30 days, the
+  same undo window as the rest of the bucket. It still counts toward the 180-day minimum.
 - **Requests:** `COPY` into Deep Archive is billed at Deep Archive's higher PUT rate.
 
 ### Inspect and operate
@@ -369,22 +400,26 @@ aws s3api restore-object --bucket family-drive-files-<account> --key "Archived/G
 - **Unit tests:** `npm test --prefix web`:
   - `archive.test.ts`: key mapping, Archive (copy into Deep Archive before remove, the clash
     refusal, folders, partial failures), Retrieve (request shape, skip notes, folders, failures),
-    Unarchive (never overwrites, write check, not-yet-retrieved files, every version removed),
+    Unarchive (never overwrites, write check, not-yet-retrieved files, the archived version left
+    noncurrent behind a delete marker),
     wording and the early-deletion warning;
   - `archiveStatus.test.ts`: states, the listing wrapper, Download disabled, the note;
-  - `archivedFolder.test.ts`: the top level without S3;
-  - `locationPolicy.test.ts`: the `archived` rows, `shownWhere`/`hiddenHere`;
+  - `locationPolicy.test.ts`: the `archived` rows (with and without `archive`, someone else's
+    personal part), `shownWhere`/`hiddenHere`;
+  - `access.test.ts`: the `archive` claim;
   - `driveStorage.test.ts`, `s3Storage.test.ts`: the storage operations (#128).
 - **Playground:** `/playground.html?view=drive`: Archived shows files in all three states; Archive
   a file from the shared drive, Retrieve it (ready after about 5 s, then **Refresh**), Unarchive
-  it. `&access=read` shows `Archived/Global/` read-only, with Download only.
+  it. Archive a file from **My files** to see the warning. `&access=read%2Barchive` shows all of
+  `Archived/` read-only, with Download only; `&access=write` (no `archive`) hides Archived.
 - **Manual:** the "Archived folder" items in
   [deployment.md's end-to-end checklist](../deployment.md#end-to-end-test-checklist).
 
 ## 9. Decisions and history
 
-- [ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md): the Archived folder in Deep Archive; who can do what; no Delete inside it.
+- [ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md): the Archived folder in Deep Archive; no Delete inside it.
+- [ADR 0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md): one Archived folder behind the `archive` flag; who can do what (#208).
 - [ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md): still holds outside `Archived/`.
 - [ADR 0011](../adr/0011-delete-moves-to-a-deleted-folder.md): the copy-then-remove pattern Archive follows.
 - [ADR 0001](../adr/0001-no-backend-browser-talks-to-s3.md): no backend; the status lives on the object.
-- Tickets: #125 (tracker), #126 (ADR, glossary), #127 (location, IAM, Home), #128 (drive storage), #129 (Archive), #130 (status), #131 (Retrieve), #132 (Unarchive), #133 (this doc).
+- Tickets: #125 (tracker), #126 (ADR, glossary), #127 (location, IAM, Home), #128 (drive storage), #129 (Archive), #130 (status), #131 (Retrieve), #132 (Unarchive), #133 (this doc), #208 (one folder, `archive` flag).

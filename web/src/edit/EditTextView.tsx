@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useDriveHost } from "../driveHost/hostContext";
-import type { BrowserParts } from "../driveHost/storageBrowser";
+import { keyOfTask, type BrowserParts } from "../driveHost/storageBrowser";
 import { warnOnLeave } from "../googleImport/leaveWarning";
 import { fileName, type TextFormat } from "./text";
 import { openText, saveText, type TextFileStorage } from "./textFile";
@@ -23,7 +23,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 export function makeEditTextView({ useView }: Pick<BrowserParts, "useView">, storage: TextFileStorage) {
   return function EditTextView() {
     const { exitToFolder } = useDriveHost();
-    const key = (useView("Delete").tasks[0]?.data as { key?: string } | undefined)?.key;
+    const key = keyOfTask(useView("Delete").tasks[0]);
     const [phase, setPhase] = useState<Phase>({ kind: "loading" });
 
     useEffect(() => {
