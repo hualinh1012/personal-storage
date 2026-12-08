@@ -24,6 +24,7 @@ resource "aws_s3_bucket_public_access_block" "web" {
 }
 
 # Trivy AWS-0132 (KMS key) accepted: SSE-S3 is enough here, access is limited to admins and the pipeline roles (security assessment 2026-11, #12 decision).
+# Accepted by the repository owner in #12 (2026-11-25), re-reviewed 2026-12-08.
 #trivy:ignore:AWS-0132:exp:2027-06-01
 resource "aws_s3_bucket_server_side_encryption_configuration" "web" {
   bucket = aws_s3_bucket.web.id
@@ -166,6 +167,7 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
 # Trivy AWS-0011 (no WAF) accepted: a static SPA on a small budget, no paid WAF (constraint C-5; #12 decision).
 # Trivy AWS-0013 (TLS minimum) accepted: the default cloudfront.net certificate can't raise it; a custom domain gets TLSv1.2_2021 (#12 decision).
 # Both re-reviewed by the exp: date (docs/security/vulnerability-scanning.md).
+# Accepted by the repository owner in #12 (2026-11-25), re-reviewed 2026-12-08.
 #trivy:ignore:AWS-0011:exp:2027-06-01
 #trivy:ignore:AWS-0013:exp:2027-06-01
 resource "aws_cloudfront_distribution" "web" {

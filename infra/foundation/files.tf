@@ -30,6 +30,7 @@ resource "aws_s3_bucket_public_access_block" "files" {
 }
 
 # Trivy AWS-0132 (KMS key) accepted: SSE-S3 is enough here, access is limited to admins and the pipeline roles (security assessment 2026-11, #12 decision).
+# Accepted by the repository owner in #12 (2026-11-25), re-reviewed 2026-12-08.
 #trivy:ignore:AWS-0132:exp:2027-06-01
 resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
   bucket = aws_s3_bucket.files.id
