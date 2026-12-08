@@ -1,5 +1,11 @@
 # Archived folder in S3 Glacier Deep Archive
 
+> **Amended 2026-12-08 (conformance review).** Unarchive first shipped removing every version of
+> the archived key, with `s3:DeleteObjectVersion` on `Archived/`. It now does what this ADR says:
+> it deletes the key (a plain `DeleteObject`, leaving a delete marker), and the bucket-wide 30-day
+> noncurrent expiry removes the archived version. `DeleteObjectVersion` is no longer granted on
+> `Archived/`, so versioning is again the safety net there.
+
 Files a person chooses to archive move to an **Archived folder**, `Archived/`, in S3 Glacier Deep Archive. **Archive** copies a file to `Archived/<original key>` with storage class `DEEP_ARCHIVE` and then deletes the original: `Global/a/b.jpg` becomes `Archived/Global/a/b.jpg`, and `Personal/<email>/x` becomes `Archived/Personal/<email>/x`. The original's version stays for 30 days, as with any delete. **Retrieve** calls `RestoreObject` with the `Bulk` tier and `Days: 7`. **Unarchive** works only on a retrieved file: it copies the file back to its original key and then deletes the archived key.
 
 This partly supersedes [ADR 0013](0013-files-in-intelligent-tiering-without-archive-tiers.md). Its ban on Glacier classes now applies only outside `Archived/`. `Global/` and `Personal/` stay in Intelligent-Tiering with no archive tiers, and `Deleted/` stays in Standard.

@@ -48,8 +48,10 @@ Without `archive`, a person doesn't see the Archived folder and can't archive.
   `aws-shared-infra` first, then set `"archive": true` for the people who should see it.
 - **Retrieval costs:** more people can retrieve, and each retrieval is billed. Retrieve still
   always confirms first.
-- With raw credentials, `archive` holders who write can still `DeleteObject`/`DeleteObjectVersion`
-  in the part of `Archived/` they can write (Unarchive needs it), as accepted in ADR 0022.
+- With raw credentials, `archive` holders who write can still `DeleteObject` in the part of
+  `Archived/` they can write (Unarchive needs it). Versioning is the safety net, as ADR 0022 says:
+  the deleted version stays noncurrent for 30 days. Nobody holds `DeleteObjectVersion` there
+  (corrected 2026-12-08, conformance review: it was granted until then).
 
 ## Why not …
 

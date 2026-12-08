@@ -90,7 +90,7 @@ Personal/b@x.com/tax 2019.pdf  → Archived/Personal/b@x.com/tax 2019.pdf
 |---|---|---|
 | `deep-archive-archived-folder` | `Archived/` | Current versions transition to `DEEP_ARCHIVE` at 0 days: a backstop for anything that lands there in another class |
 | `intelligent-tiering-global` / `-personal` | `Global/`, `Personal/` only | Never match `Archived/` |
-| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire after 30 days, including the one Archive leaves at the original key |
+| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire after 30 days, including the one Archive leaves at the original key and the one Unarchive leaves under `Archived/`; a delete marker left with no versions behind it is removed (`expired_object_delete_marker`) |
 | `abort-incomplete-multipart-uploads` | whole bucket | 7 days |
 
 ### What each action leaves behind
@@ -99,7 +99,7 @@ Personal/b@x.com/tax 2019.pdf  → Archived/Personal/b@x.com/tax 2019.pdf
 |---|---|---|
 | **Archive** | a delete marker; the file's last version is noncurrent for 30 days (in its old class) | the archived copy, current, in Deep Archive |
 | **Retrieve** | unchanged | the same object, plus a temporary readable copy (Standard rates) for 7 days |
-| **Unarchive** | a new current version (Standard, then Intelligent-Tiering) | nothing: every version of the archived key is removed |
+| **Unarchive** | a new current version (Standard, then Intelligent-Tiering) | a delete marker; the archived version is noncurrent for 30 days (still in Deep Archive), then expires, and the marker with it |
 
 ## 3. Access control
 
@@ -119,12 +119,12 @@ From `aws_iam_role_policy.authenticated` in `infra/identity.tf`:
 
 | Sid | Actions | Resource | Condition | Needed for |
 |---|---|---|---|---|
-| `ListArchivedFolder` | `s3:ListBucket`, `s3:ListBucketVersions` | the bucket | `s3:prefix` like `Archived/`, `Archived/*`; `archive` = `yes` | listing all of Archived, statuses, folders for Retrieve/Unarchive, Unarchive finding every version to remove |
+| `ListArchivedFolder` | `s3:ListBucket` | the bucket | `s3:prefix` like `Archived/`, `Archived/*`; `archive` = `yes` | listing all of Archived, statuses, folders for Retrieve/Unarchive |
 | `ReadArchivedObjects` | `s3:GetObject` | `Archived/*` | `archive` = `yes` | `HeadObject` (status, clash check), download once retrieved, Unarchive's copy source |
 | `RetrieveArchivedObjectsAsSharedWriter` | `s3:RestoreObject` | `Archived/*` | `archive` = `yes`, `global_access` = `write` | Retrieve |
 | `RetrieveArchivedObjectsAsPersonalOwner` | `s3:RestoreObject` | `Archived/*` | `archive` = `yes`, `personal` = `yes` | Retrieve |
-| `ManageArchivedSharedObjects` | `s3:PutObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Archived/Global/*` | `archive` = `yes`, `global_access` = `write` | Archive's copy in, Unarchive's removal |
-| `ManageOwnArchivedObjects` | `s3:PutObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` | `Archived/Personal/${aws:PrincipalTag/email}/*` | `archive` = `yes`, `personal` = `yes` | the same in your own part |
+| `ManageArchivedSharedObjects` | `s3:PutObject`, `s3:DeleteObject` | `Archived/Global/*` | `archive` = `yes`, `global_access` = `write` | Archive's copy in, Unarchive's removal |
+| `ManageOwnArchivedObjects` | `s3:PutObject`, `s3:DeleteObject` | `Archived/Personal/${aws:PrincipalTag/email}/*` | `archive` = `yes`, `personal` = `yes` | the same in your own part |
 | `WriteDriveObjects`, `ManageOwnPersonalObjects` | `s3:PutObject`, `s3:DeleteObject`, … | `Global/*`, your own `Personal/…/*` | as before | Archive's removal of the original; Unarchive's copy back |
 
 The permissions boundary `family-drive-boundary` (`infra/foundation/boundary.tf`) allows
@@ -148,9 +148,10 @@ archiver's `Archived/Global/` from read-only `Global/` (both `get` + `list`). So
 capability they need (`shownWhere`), and the drive's ⋮ menu checks it against the open folder's
 policy (#127).
 
-With raw credentials an `archive` holder who writes can still `DeleteObject`/`DeleteObjectVersion`
-under the part of `Archived/` they can write (Unarchive needs it); versioning is no backstop for
-`DeleteObjectVersion`. Accepted in ADR 0022 and 0024, like Delete permanently for trash managers.
+With raw credentials an `archive` holder who writes can still `DeleteObject` under the part of
+`Archived/` they can write (Unarchive needs it). That only adds a delete marker: versioning keeps
+the archived version for 30 days, so an admin can recover it meanwhile. Nobody holds
+`s3:DeleteObjectVersion` on `Archived/`; only trash managers hold it, on `Deleted/`.
 
 ## 4. Flows
 
@@ -244,8 +245,7 @@ sequenceDiagram
                 U-->>UV: A file with this name is already at …
             else 404
                 U->>S3: CopyObject archived key to original (STANDARD)
-                U->>S3: ListObjectVersions Prefix=archived key
-                U->>S3: DeleteObject with VersionId, for each version of exactly that key
+                U->>S3: DeleteObject archived key (adds a delete marker)
             end
         end
     end
@@ -259,7 +259,7 @@ sequenceDiagram
 | The `archive` flag | `web/src/access.ts`; the mapper in `aws-shared-infra/functions/cognito-triggers/src/apps/familyDrive.ts` | `web/test/access.test.ts` |
 | Location kind `archived`, capabilities `archive`, `retrieve` and `unarchive`, Home order | `web/src/locationPolicy.ts` (`ARCHIVED_PREFIX`, `locationPolicy`, `shownWhere`, `hiddenHere`) | `web/test/locationPolicy.test.ts` |
 | The ⋮ menu's policy check | `web/src/fileList/actionsStore.ts` (`withPolicy`), `ActionsMenu.tsx`; `composeFeatures().needs` in `web/src/driveHost/feature.ts` | `fileList.test.tsx`, `driveHost.test.tsx` |
-| Rules: archive, retrieve, unarchive (over the drive storage, `ArchiveOps`) | `web/src/archive/archive.ts`; reuses `eachFile`, `purge`, `cantWriteMessage` from `web/src/trash/trash.ts` | `web/test/archive.test.ts` |
+| Rules: archive, retrieve, unarchive (over the drive storage, `ArchiveOps`) | `web/src/archive/archive.ts`; reuses `eachFile`, `cantWriteMessage` from `web/src/trash/trash.ts` | `web/test/archive.test.ts` |
 | Actions and views (reuse the Deleted folder's batch view), the personal-folder warning | `web/src/archive/actions.ts`, `ArchiveViews.tsx`; `makeBatchView` in `web/src/trash/TrashViews.tsx` | `archive.test.ts` (wording) |
 | Status per file, Download override, note | `web/src/archive/status.ts`, `web/src/archive/feature.ts` | `web/test/archiveStatus.test.ts` |
 | Status in the list, blocked names | `fileStatus` in `web/src/driveHost/feature.ts` and `DriveView.tsx`; `web/src/fileList/FileTable.tsx`; `.file-status` in `web/src/styles.css` | `fileList.test.tsx` |
@@ -291,7 +291,7 @@ The `archive` flag in SSM `/shared-infra/apps/family-drive/access` (set in `aws-
 | Archive a folder | `ListObjectsV2` (all pages), then the above per file, `DeleteObject` per placeholder |
 | Status in the list | `ListObjectsV2` with `OptionalObjectAttributes: ["RestoreStatus"]` |
 | Retrieve | `HeadObject`, `RestoreObject` (`Days: 7`, `Tier: Bulk`), a `POST ?restore` (allowed by the files bucket's CORS) |
-| Unarchive | `HeadObject` ×2, `CopyObject`, `ListObjectVersions`, `DeleteObject` with `VersionId` |
+| Unarchive | `HeadObject` ×2, `CopyObject`, `DeleteObject` |
 | Browse and download once available | Storage Browser's own handlers |
 
 ### IAM for the pipeline
@@ -315,7 +315,7 @@ boundary policy's new version; the app pipeline already writes the role policy (
 | Single `CopyObject` | 5 GB | files over 5 GB can't be archived or unarchived from the app; do it in the console or CLI |
 | Bulk retrieval | up to about 48 hours | the list says Retrieving… until then |
 | Retrieved copy | 7 days | after that the file shows Archived again; retrieve again |
-| `ListObjectsV2` / `ListObjectVersions` page | 1,000 | every page is followed |
+| `ListObjectsV2` page | 1,000 | every page is followed |
 
 ### Observability
 
@@ -337,6 +337,8 @@ Costs relative to the other classes, as in ADR 0013 and ADR 0022:
   rates for its 7 days. Retrieve always confirms first.
 - **Archive's leftover:** the original's noncurrent version stays at the original key, in its old
   class, for 30 days (`expire-noncurrent-versions`), so a file is briefly stored twice.
+- **Unarchive's leftover:** the archived version stays noncurrent in Deep Archive for 30 days, the
+  same undo window as the rest of the bucket. It still counts toward the 180-day minimum.
 - **Requests:** `COPY` into Deep Archive is billed at Deep Archive's higher PUT rate.
 
 ### Inspect and operate
@@ -385,7 +387,8 @@ aws s3api restore-object --bucket family-drive-files-<account> --key "Archived/G
 - **Unit tests:** `npm test --prefix web`:
   - `archive.test.ts`: key mapping, Archive (copy into Deep Archive before remove, the clash
     refusal, folders, partial failures), Retrieve (request shape, skip notes, folders, failures),
-    Unarchive (never overwrites, write check, not-yet-retrieved files, every version removed),
+    Unarchive (never overwrites, write check, not-yet-retrieved files, the archived version left
+    noncurrent behind a delete marker),
     wording and the early-deletion warning;
   - `archiveStatus.test.ts`: states, the listing wrapper, Download disabled, the note;
   - `locationPolicy.test.ts`: the `archived` rows (with and without `archive`, someone else's

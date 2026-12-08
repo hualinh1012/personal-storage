@@ -11,17 +11,15 @@
  *   note: a second request would change nothing (or only extend the copy).
  * - Unarchive (issue #132) copies a retrieved file back to its original key,
  *   never over an existing file and only where the person can write, then
- *   removes every version of the archived key.
+ *   deletes the archived key. Its version becomes noncurrent and the bucket's
+ *   30-day noncurrent rule removes it, so nothing is erased at once.
  */
 import { ARCHIVED_PREFIX } from "../locationPolicy";
 import { reason, type DriveStorage, type RetrieveOptions } from "../storage/driveStorage";
-import { cantWriteMessage, eachFile, purge, type Outcome } from "../trash/trash";
+import { cantWriteMessage, eachFile, type Outcome } from "../trash/trash";
 
 /** The storage operations the Archived folder needs (the drive-storage seam, src/storage). */
-export type ArchiveOps = Pick<
-  DriveStorage,
-  "exists" | "copy" | "remove" | "listKeys" | "archiveStatus" | "retrieve" | "listVersions" | "removeVersion"
->;
+export type ArchiveOps = Pick<DriveStorage, "exists" | "copy" | "remove" | "listKeys" | "archiveStatus" | "retrieve">;
 
 /** Bulk: up to about 48 hours, the cheapest tier (ADR 0022); the copy stays readable for 7 days. */
 export const RETRIEVAL: RetrieveOptions = { days: 7, tier: "Bulk" };
@@ -104,13 +102,14 @@ export function unarchive(key: string, ops: ArchiveOps, canWriteTo: (key: string
         return failed(`Couldn't unarchive it (${reason(error)}). It's still in Archived.`);
       }
       try {
-        await purge(file, ops);
+        // A plain delete: the archived version stays, noncurrent, for 30 days.
+        await ops.remove(file);
       } catch (error) {
         return failed(`Unarchived, but couldn't be removed from Archived (${reason(error)}), so it's in both places.`);
       }
       return COMPLETE;
     },
-    (placeholder) => purge(placeholder, ops),
+    (placeholder) => ops.remove(placeholder),
     "unarchived",
   );
 }

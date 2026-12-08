@@ -55,11 +55,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "files" {
   # Versioning must exist before noncurrent-version rules are applied.
   depends_on = [aws_s3_bucket_versioning.files]
 
+  # The 30-day recovery window. A delete leaves a delete marker over the file's
+  # last version; once that version expires the marker is alone, and
+  # expired_object_delete_marker removes it, so old keys don't pile up as
+  # markers (Archive, Delete and Unarchive each leave one).
   rule {
     id     = "expire-noncurrent-versions"
     status = "Enabled"
 
     filter {}
+
+    expiration {
+      expired_object_delete_marker = true
+    }
 
     noncurrent_version_expiration {
       noncurrent_days = 30

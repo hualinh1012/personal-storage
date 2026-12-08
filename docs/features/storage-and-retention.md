@@ -61,9 +61,9 @@ From `aws_s3_bucket_lifecycle_configuration.files` (`infra/foundation/files.tf`)
 
 | Rule ID | Prefix | Action | Why |
 |---|---|---|---|
-| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire **30 days** after becoming noncurrent | The recovery window for overwrites and console deletes |
+| `expire-noncurrent-versions` | whole bucket | Noncurrent versions expire **30 days** after becoming noncurrent; a delete marker with no versions left behind it is removed | The recovery window for overwrites, deletes and Unarchive; no leftover markers once a key's history is gone |
 | `expire-deleted-folder` | `Deleted/` | Current versions expire **`deleted_retention_days` (30)** days after creation; noncurrent versions expire **1 day** after becoming noncurrent | Auto-empty the trash ([ADR 0012](../adr/0012-deleted-folder-auto-empties-after-30-days.md)); the shorter noncurrent rule wins over the bucket-wide one |
-| `remove-deleted-folder-delete-markers` | `Deleted/` | Remove expired delete markers | Leaves nothing behind once a file is gone; S3 won't combine this with `days` in one rule |
+| `remove-deleted-folder-delete-markers` | `Deleted/` | Remove expired delete markers | Leaves nothing behind once a file is gone; S3 won't combine this with `days` in one rule. The bucket-wide rule now does the same everywhere, so this one is redundant but harmless |
 | `intelligent-tiering-global` | `Global/` | Current versions transition to `INTELLIGENT_TIERING` at **day 0** | Cheaper storage for rarely opened files ([ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md)) |
 | `intelligent-tiering-personal` | `Personal/` | Same | Same |
 | `deep-archive-archived-folder` | `Archived/` | Current versions transition to `DEEP_ARCHIVE` at **day 0** | Backstop: Archive already copies with `DEEP_ARCHIVE`; anything landing there in another class follows ([ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md)) |
@@ -75,6 +75,7 @@ The same rules as `aws s3api get-bucket-lifecycle-configuration` returns them (s
 {
   "Rules": [
     { "ID": "expire-noncurrent-versions", "Status": "Enabled", "Filter": {},
+      "Expiration": { "ExpiredObjectDeleteMarker": true },
       "NoncurrentVersionExpiration": { "NoncurrentDays": 30 } },
     { "ID": "expire-deleted-folder", "Status": "Enabled", "Filter": { "Prefix": "Deleted/" },
       "Expiration": { "Days": 30 }, "NoncurrentVersionExpiration": { "NoncurrentDays": 1 } },
