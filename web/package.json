@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@aws-amplify/ui-react": "^6.15.7",
-    "@aws-amplify/ui-react-storage": "^3.18.4",
+    "@aws-amplify/ui-react-storage": "^3.18.5",
     "@aws-sdk/client-s3": "3.1181.0",
     "aws-amplify": "^6.22.2",
     "react": "^19.3.1",
