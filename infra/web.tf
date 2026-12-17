@@ -49,6 +49,8 @@ resource "aws_cloudfront_origin_access_control" "web" {
 # region's Cognito endpoints and the sign-in domain (auth.linhwas.dev), and the Google hosts the Drive
 # import needs (CLAUDE.md lists them). 'unsafe-inline' is for styles only
 # (Google sign-in and Picker inject them); scripts are 'self' plus Google.
+# worker-src blob: is for the PDF.js and HEIC decoder workers (ADR 0026): no
+# WebAssembly, so no 'wasm-unsafe-eval'.
 locals {
   files_bucket_origin  = "https://${data.aws_s3_bucket.files.bucket_regional_domain_name}"
   cognito_login_origin = "https://${local.cognito_domain}"

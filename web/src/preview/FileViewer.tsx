@@ -1,10 +1,12 @@
-import { createElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createElement, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { positionOf, useOpenFileMode, useOpenFileStore } from "../driveHost/openFile";
 import { Icon } from "../theme/Icon";
 import { extensionOf, fileName, folderOf, formatSize, positionText } from "./fileInfo";
+import { PhotoView } from "./PhotoView";
 import { filePreviewConfig, previewDisplayText } from "./registry";
 import { useSwipe } from "./useSwipe";
+import { ViewerMessage } from "./ViewerMessage";
 
 /*
  * Storage Browser's `FilePreview` slot, drawn our way:
@@ -170,7 +172,7 @@ function ViewerContent({ activeFile, filePreview, onRetryFilePreview, name }: Op
   if (custom) return <div className="viewer__sheet">{createElement(custom, { url, fileData: data })}</div>;
   switch (type) {
     case "image":
-      return <img className="viewer__media" src={url} alt={name} />;
+      return <PhotoView key={url} url={url} file={data} name={name} />;
     case "video":
       // Family videos come without caption files; there's nothing to put in a <track>.
       // oxlint-disable-next-line jsx-a11y/media-has-caption
@@ -184,17 +186,6 @@ function ViewerContent({ activeFile, filePreview, onRetryFilePreview, name }: Op
     default:
       return <ViewerMessage icon="draft" title="No preview for this type of file" body="Download the file to open it." />;
   }
-}
-
-function ViewerMessage({ icon, title, body, children }: { icon: string; title: string; body: string; children?: ReactNode }) {
-  return (
-    <div className="viewer__message">
-      <Icon name={icon} className="viewer__message-icon" />
-      <p className="viewer__message-title">{title}</p>
-      <p>{body}</p>
-      {children}
-    </div>
-  );
 }
 
 type TextState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; text: string };
