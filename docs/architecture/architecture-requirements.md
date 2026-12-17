@@ -29,7 +29,7 @@ says how changes are checked against this document.
 | FR-11 | Writers can upload files and folders, create folders, copy and move files in the shared drive. | §3 | [global-drive.md](../features/global-drive.md) | Met |
 | FR-12 | Move and Copy never overwrite a file silently; Move deletes the original only after a successful copy. | §3 | `web/src/move/` | Met |
 | FR-13 | The file list shows its page and total ("Page X of N · M items"). | §5 | #11 | Met |
-| FR-14 | Photos, videos, text, Markdown and PDF can be previewed; other types can be downloaded. | §5 | [file-preview.md](../features/file-preview.md) | Met |
+| FR-14 | Photos (HEIC included, in every browser), videos, text, Markdown and PDF can be previewed; other types can be downloaded. | §5 | [file-preview.md](../features/file-preview.md) | Met |
 | FR-15 | Writers can edit `.txt` files in place. | §3 | #45 | Met |
 | FR-16 | Writers can import files and whole folders from their Google Drive into the open folder; Docs, Sheets and Slides are converted; re-runs skip what's done; nothing is overwritten. | §3, §5 | #1–#10, [google-import.md](../features/google-import.md) | Met |
 

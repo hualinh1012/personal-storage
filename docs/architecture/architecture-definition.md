@@ -314,6 +314,7 @@ The current baseline and gaps are in [baseline 1.2.0](baseline/1.2.0.md) and
 | [0023](../adr/0023-sign-in-moves-to-aws-shared-infra.md) | Sign-in moves to `aws-shared-infra`, in account 160767496912 |
 | [0024](../adr/0024-one-archived-folder-behind-an-archive-flag.md) | One Archived folder, seen in full by everyone with the `archive` flag |
 | [0025](../adr/0025-sign-in-at-the-shared-custom-domain.md) | Sign-in at the shared custom domain `auth.linhwas.dev` |
+| [0026](../adr/0026-heic-photos-converted-in-the-browser.md) | HEIC photos converted to JPEG in the browser, without a CSP change |
 
 ## 10. Risks and mitigations
 
