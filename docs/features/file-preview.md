@@ -13,7 +13,7 @@ Keep this file in step with the code: change it in the same PR as any change to 
 
 | Kind | Recognised by | Viewer |
 |---|---|---|
-| Photos | `image/*`, or `.jpg .jpeg .png .gif .webp .svg .bmp .tif(f) .ico .heic .heif .avif` | `<img>`, fitted to the screen |
+| Photos | `image/*`, or `.jpg .jpeg .png .gif .webp .svg .bmp .tif(f) .ico .heic .heif .avif` | `<img>`, fitted to the screen; a HEIC photo the browser can't show is converted to JPEG first (below) |
 | Videos | `video/*`, or `.mp4 .mov .webm .m4v .mkv .avi .wmv .flv .mpg .mpeg .3gp .ogv` | `<video>` with controls, streamed |
 | Text | `text/*`, JSON/XML/CSV/YAML/TOML types, or `.txt .csv .log .json .xml .yaml .yml .ini .conf .cfg` | plain text on a white sheet |
 | Markdown | `.md`, `.markdown`, or `text/markdown`, `text/x-markdown` | ours: formatted, with tables, checklists and strikethrough; raw HTML ignored; images shown as links |
@@ -48,9 +48,14 @@ drawn by `FileViewer.tsx` (§5).
   name, folder, size, type and last modified, with **Open** (the viewer) and **Download**. On a
   phone it takes the whole width and **Close** returns to the list. It doesn't show the file.
 - The PDF viewer loads the first time a PDF is opened ("Loading PDF viewer…").
-- Whether a format actually plays depends on the browser: HEIC photos show only in Safari, and
-  `.mkv`, `.avi` and `.wmv` videos often don't play. Those fall back to the viewer's own error with
-  a retry.
+- **HEIC photos** (iPhone's default) show as they are in Safari. Other browsers can't decode them,
+  so the viewer converts the photo to JPEG in the browser: a spinner ("Converting photo") while it
+  works, then the photo. The converter (about 0.8 MB to download) loads the first time a browser needs it; a
+  phone takes a second or more for a 12-megapixel photo. If the conversion fails, the viewer says
+  "This photo couldn't be shown" with **Try again**; Download always gets the original HEIC
+  ([ADR 0026](../adr/0026-heic-photos-converted-in-the-browser.md)).
+- Whether a video plays depends on the browser: `.mkv`, `.avi` and `.wmv` often don't. Those fall
+  back to the browser's own video error.
 
 ## 2. S3 layout
 
@@ -106,7 +111,8 @@ holds AWS credentials for the drive. So the viewers never run content from a fil
   PDFs; XFA forms (`enableXfa: false`), the text layer and the annotation layer (clickable links,
   form fields) are off.
 - **Text:** shown as text by React, never as HTML.
-- **Images:** an `<img>` element, so an SVG's scripts don't run.
+- **Images:** an `<img>` element, so an SVG's scripts don't run. A converted HEIC photo is a JPEG
+  the decoder drew, shown from a `blob:` URL; libheif runs in a worker and never touches the page.
 - The pages are served with the `family-drive-security-headers` policy (`infra/web.tf`):
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, HSTS, and a Content Security
   Policy (#55) whose `img-src`, `media-src` and `connect-src` allow the files bucket's host, so the
@@ -158,6 +164,10 @@ sequenceDiagram
 
     alt image
         V->>S3: img src = presigned URL (no CORS needed)
+    else HEIC the browser can't decode (img fails)
+        V->>CF: first time only: lazy chunk (heic-to)
+        V->>S3: fetch(presigned URL), CORS GET, whole file
+        V->>V: blob: worker decodes, JPEG shown from a blob: URL
     else video
         V->>S3: video src, Range requests as it plays
     else text or Markdown
@@ -183,13 +193,14 @@ showing it. So PDF.js fetches the bytes over CORS and draws the pages itself.
 | Viewer props and entry shape | `web/src/preview/types.ts` | |
 | Markdown viewer | `web/src/preview/MarkdownPreview.tsx` | `web/test/markdownView.test.tsx` |
 | PDF viewer, lazy wrapper | `web/src/preview/PdfPreview.tsx`, `PdfPreviewLazy.tsx` | registry test checks the PDF library isn't loaded up front |
-| Viewer popup and info panel (Storage Browser's `FilePreview` slot) | `web/src/preview/FileViewer.tsx`, `fileInfo.ts` (size, name, position) | `web/test/fileViewer.test.tsx` |
+| Viewer popup and info panel (Storage Browser's `FilePreview` slot) | `web/src/preview/FileViewer.tsx`, `ViewerMessage.tsx`, `fileInfo.ts` (size, name, position) | `web/test/fileViewer.test.tsx` |
+| Photos, and HEIC converted to JPEG (lazy `heic-to/csp`) | `web/src/preview/PhotoView.tsx`, `heic.ts` | `web/test/photoView.test.tsx` |
 | Swipe between files: the rules (pure), the pointer-event hook | `web/src/preview/swipe.ts`, `useSwipe.ts` (wired in `FileViewer.tsx`) | `web/test/swipe.test.ts`, `fileViewer.test.tsx` |
 | Viewer or info: which way an opened file shows, the page's files and their downloads | `web/src/driveHost/openFile.ts` (set by `fileList/FileTable.tsx`: name → viewer, ⋮ View info → info) | `fileViewer.test.tsx` |
 | Wiring | `web/src/preview/feature.ts`: `filePreview: filePreviewConfig`, `displayText: previewDisplayText`, `components: { FilePreview: FileViewer }` | |
 | Layout | `web/src/styles.css` (`.viewer*`, `.file-info*`, `__file-preview`, `.markdown-preview`, `.pdf-preview`, `.pdf-pager`, phone rules) | playground |
 | Worker upload | `scripts/deploy.sh` (`.mjs` as `text/javascript`) | |
-| Playground | `web/src/playground/Playground.tsx`, `samples.ts`, `sample.pdf` | |
+| Playground | `web/src/playground/Playground.tsx`, `samples.ts`, `sample.pdf`, `sample.heic` (in `mockDrive.ts`) | |
 
 ### `filePreviewConfig`
 
@@ -298,7 +309,8 @@ including the PDF.js files.
 Each preview is two `HEAD`s and one `GET` (about $0.0004 per 1,000 each in Singapore), plus S3
 internet transfer for the bytes read (up to 50 MB; about $0.12/GB after the free tier). A video
 reads only what's played. The PDF viewer adds roughly 1–2 MB of CloudFront transfer the first time
-per browser, then it's cached.
+per browser, the HEIC converter about 0.8 MB (3 MB uncompressed), then they're cached. A converted HEIC photo is read
+once more (the failed `<img>`, then the fetch), unless the browser cached the first read.
 
 ### Inspect and operate
 
@@ -332,7 +344,9 @@ curl -sI "https://<cloudfront domain>/<worker key from above>" | grep -i content
 | File over 50 MB | "File is too big to preview" / "Previews are available for files up to 50 MB. Download the file to open it." + Download |
 | Type with no viewer (`.docx`, `.zip`, …) | "No preview for this type of file" + Download |
 | HEAD or signing fails (offline, credentials) | "This file couldn't be loaded" + Try again |
-| Image the browser can't decode (HEIC outside Safari, corrupt) | the browser's broken-image box; Download still works |
+| HEIC the converter can't read (corrupt, or can't be fetched) | "This photo couldn't be shown" + Try again; Download still works |
+| HEIC converter chunk fails to load (offline, old tab after a deploy) | "This photo couldn't be shown" + Try again; reload the page |
+| Other image the browser can't decode (corrupt, exotic TIFF) | the browser's broken-image box; Download still works |
 | Video codec not supported | the browser's video error; Download still works |
 | Text file can't be fetched | "This file couldn't be loaded."; an empty file shows an empty sheet |
 | Markdown can't be fetched | "Couldn't load this file. Try downloading it." |
@@ -354,6 +368,9 @@ curl -sI "https://<cloudfront domain>/<worker key from above>" | grep -i content
     URL), too big, no viewer, Try again; touch swipes call Next / Previous, and a mouse drag, a
     short or vertical move, a second finger, the edge files and swipes from buttons don't; the
     info panel's details and Open;
+  - `photoView.test.tsx`: HEIC by extension or content type; a photo the browser shows isn't
+    converted; a HEIC whose `<img>` fails is converted and the copy freed on close; a failed
+    conversion offers Try again; leaving stops a conversion; other broken photos aren't converted;
   - `swipe.test.ts`: the swipe rules: 49 vs 50 px, flick speed and distance, the 1.5 ratio,
     direction, missing sides, drag resistance, the direction undecided below 10 px, scrollable
     elements at their edges. Not unit-tested (layout-dependent): the video's bottom 64 px, zoom
@@ -362,9 +379,10 @@ curl -sI "https://<cloudfront domain>/<worker key from above>" | grep -i content
 - **Playground:** `npm run dev --prefix web`, then `/playground.html` shows the Markdown and PDF
   viewers and the too-big message with sample files, no AWS needed. `?view=drive` opens files from
   the mock drive in the real viewer and info panel: `Global/linh/` has a photo, a video over 50 MB,
-  a `.txt`, a `.md`, a PDF and a `.docx`.
+  a `.txt`, a `.md`, a PDF, a `.docx` and a real HEIC photo (`IMG_4821.HEIC`, converted outside Safari).
 - **Manual:** the preview items in [deployment.md's end-to-end checklist](../deployment.md#end-to-end-test-checklist):
-  a photo, a video, a `.txt`, a `.md`, a multi-page PDF, a `.docx` (no preview), a file over 50 MB.
+  a photo, an iPhone HEIC photo, a video, a `.txt`, a `.md`, a multi-page PDF, a `.docx` (no preview),
+  a file over 50 MB.
 
 ## 9. Decisions and history
 
@@ -372,4 +390,5 @@ curl -sI "https://<cloudfront domain>/<worker key from above>" | grep -i content
 - [ADR 0013](../adr/0013-files-in-intelligent-tiering-without-archive-tiers.md): no archive tiers, so previews work outside `Archived/`.
 - [ADR 0022](../adr/0022-archived-folder-in-glacier-deep-archive.md): the Archived folder in Deep Archive; its files open only once retrieved.
 - [ADR 0001](../adr/0001-no-backend-browser-talks-to-s3.md): no backend, so viewers run in the browser against presigned URLs.
+- [ADR 0026](../adr/0026-heic-photos-converted-in-the-browser.md): HEIC photos converted to JPEG in the browser, with no CSP change.
 - Tickets: #32 (this doc). The viewer popup and View info replaced the preview panel (owner's request, November 2026). Preview has no ADR of its own; its rules live in `registry.ts` and this doc.

@@ -8,8 +8,9 @@
  * from it by stubs for fetch, XMLHttpRequest (Amplify sends the preview's
  * HeadObject that way) and `<img src>` (Storage Browser's image viewer), and
  * Move, Delete/Restore, Edit, the pager's count and Google import all read and
- * write it. Sample JPEGs share one drawn photo. A reload resets it.
+ * write it. Sample JPEGs share one drawn photo; IMG_4821.HEIC is a real HEIC file. A reload resets it.
  */
+import sampleHeicUrl from "./sample.heic?url";
 import samplePdfUrl from "./sample.pdf?url";
 import { sampleMarkdown } from "./samples";
 import type { ListLocationItemsHandlerOutput } from "@aws-amplify/ui-react-storage/browser";
@@ -21,6 +22,8 @@ import { memoryDriveStorage, readableAt, retrievalAt, type MemoryDriveStorage, t
 
 const sampleTextFile = "﻿Đi chợ Tết\r\n- gạo nếp\r\n- lá dong\r\n- đậu xanh\r\n";
 const samplePdf = () => fetch(samplePdfUrl).then((r) => r.blob());
+/** A real HEIC photo (a sunset beach), which only Safari decodes: the viewer converts it elsewhere. */
+const sampleHeic = () => fetch(sampleHeicUrl).then((r) => r.blob());
 
 /** One small drawn "photo" (sky, sea, sand) every sample JPEG serves, so image previews have something to show. */
 let photo: Promise<Blob> | undefined;
@@ -63,6 +66,8 @@ const seed: MemorySeed[] = [
   { key: "Global/linh/shopping list.txt", contentType: "text/plain", body: sampleTextFile },
   // A different-size copy of a photo the Google import offers (→ imported as "(1)").
   { key: "Global/linh/Beach day 2025.jpg", size: 1_234, contentType: "image/jpeg" },
+  // An iPhone photo: HEIC shows only in Safari, so the viewer converts it to JPEG in the browser.
+  { key: "Global/linh/IMG_4821.HEIC", size: 1_735, contentType: "image/heic", body: sampleHeic },
   { key: "Global/linh/a very long file name that keeps going to test the table width - final v3.docx", size: 48_000, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
   { key: "Global/linh/holiday-video.mp4", size: 120 * 1024 * 1024, contentType: "video/mp4" },
   ...Array.from({ length: 25 }, (_, i) => ({
