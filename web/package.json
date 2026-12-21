@@ -16,7 +16,7 @@
   "dependencies": {
     "@aws-amplify/ui-react": "^6.15.7",
     "@aws-amplify/ui-react-storage": "^3.18.5",
-    "@aws-sdk/client-s3": "3.1188.0",
+    "@aws-sdk/client-s3": "3.1189.0",
     "aws-amplify": "^6.22.2",
     "heic-to": "1.6.7",
     "react": "^19.3.1",
@@ -26,11 +26,11 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "oxlint": "1.97.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
