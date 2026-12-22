@@ -291,6 +291,10 @@ storage are in [drive-ui.md](drive-ui.md).
 Storage Browser's pager is replaced (`components.Pagination`) to show `Page X of N · M items`,
 since S3 never reports a prefix's size.
 
+On a phone (≤ 640px, `theme/usePhone.ts`) the pager shows at most five page numbers
+(`compactPageLinks`: first, last and current, e.g. `1 … 6 … 20`) and no `Page X of N` text, so
+it fits on one line with refresh and ⋮ (#219).
+
 - `folderTracker.ts` wraps the `listLocationItems` handler. A first-page listing (open folder,
   Refresh, back from any action) triggers a recount (`countFolder.ts`: `listFolder` on the drive
   storage); stale counts are dropped. It tells search (page size ≠ 100) and Copy's destination

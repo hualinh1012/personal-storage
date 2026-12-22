@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { countRows, jumpStep, pageCount, pageLinks } from "../src/pagination/rows";
+import { compactPageLinks, countRows, jumpStep, pageCount, pageLinks } from "../src/pagination/rows";
 import { countFolder } from "../src/pagination/countFolder";
 import { memoryDriveStorage } from "../src/storage/memoryStorage";
 import { createFolderTracker, type ListInput, type ListOutput } from "../src/pagination/folderTracker";
@@ -52,6 +52,16 @@ describe("pageCount", () => {
     [101, 2],
     [250, 3],
   ])("%i rows → %i pages", (rows, pages) => expect(pageCount(rows)).toBe(pages));
+});
+
+describe("compactPageLinks", () => {
+  it("shows at most five numbers on a phone, always the first, the last and the current page", () => {
+    expect(compactPageLinks(2, 4)).toEqual([1, 2, 3, 4]);
+    expect(compactPageLinks(1, 20)).toEqual([1, 2, 3, "gap", 20]);
+    expect(compactPageLinks(10, 20)).toEqual([1, "gap", 10, "gap", 20]);
+    expect(compactPageLinks(19, 20)).toEqual([1, "gap", 18, 19, 20]);
+    for (let page = 1; page <= 20; page++) expect(compactPageLinks(page, 20)).toContain(page);
+  });
 });
 
 describe("pageLinks", () => {

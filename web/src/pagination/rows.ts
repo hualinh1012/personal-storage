@@ -59,6 +59,19 @@ export function pageLinks(current: number, total: number): PageLink[] {
   return [1, "gap", current - 1, current, current + 1, "gap", total];
 }
 
+/**
+ * Fewer page numbers for a phone (issue #219), so the pager, refresh and ⋮ fit
+ * on one line: at most five, always the first, the last and the current one,
+ * and the same length while you move through pages: 1 … 6 … 20.
+ */
+export function compactPageLinks(current: number, total: number): PageLink[] {
+  const MAX = 5;
+  if (total <= MAX) return Array.from({ length: total }, (_, i) => i + 1);
+  if (current <= 3) return [1, 2, 3, "gap", total];
+  if (current >= total - 2) return [1, "gap", total - 2, total - 1, total];
+  return [1, "gap", current, "gap", total];
+}
+
 /** Where a jump to a later page stands, given what the browser has loaded so far. */
 export interface JumpState {
   target: number;
