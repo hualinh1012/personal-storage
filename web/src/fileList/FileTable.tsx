@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, type MouseEvent, type ReactNode } from "re
 import { DriveHostContext } from "../driveHost/hostContext";
 import { useOpenFileStore, type ListedFile, type OpenFileStore } from "../driveHost/openFile";
 import { Icon } from "../theme/Icon";
+import { usePhone } from "../theme/usePhone";
 import { ActionMenuItems, ActionsButton } from "./ActionsMenu";
 import { selectionActions, useActions, useActionsStore } from "./actionsStore";
 import { driveIcon } from "./icons";
@@ -194,20 +195,30 @@ function RowMenu({ name, onOpen, onViewInfo }: { name: string; onOpen(): void; o
   return <ActionsButton state={state} label={`Actions for ${name}`} onOpen={onOpen} className="file-table__row-menu" extra={extra} />;
 }
 
-/** Drive's bar over the list while rows are selected: the count, clear, and the actions as buttons. */
+/**
+ * Drive's bar over the list while rows are selected: the count, clear, and the
+ * actions as buttons. On a phone (issue #219) it's one line, `✕ N selected ⋮`,
+ * the actions behind ⋮; it takes the place of the pager, refresh and ⋮ row,
+ * which styles.css hides meanwhile.
+ */
 function SelectionToolbar({ count, onClear }: { count: number; onClear(): void }) {
   const actions = useActions();
   const { folderActions } = useActionsStore();
+  const phone = usePhone();
   const items = selectionActions(actions, folderActions).filter((i) => !i.isDisabled);
   return (
-    <div className="selection-toolbar" role="toolbar" aria-label="Selected items">
+    <div className={phone ? "selection-toolbar selection-toolbar--compact" : "selection-toolbar"} role="toolbar" aria-label="Selected items">
       <button type="button" className="icon-button" aria-label="Clear selection" onClick={onClear}>
         <Icon name="close" />
       </button>
       <span className="selection-toolbar__count">{count} selected</span>
-      <div className="selection-toolbar__actions">
-        <ActionMenuItems items={items} onSelect={(type) => actions.onActionSelect?.(type)} />
-      </div>
+      {phone ? (
+        <ActionsButton state={{ ...actions, items }} label="Actions for selected items" className="selection-toolbar__menu" />
+      ) : (
+        <div className="selection-toolbar__actions">
+          <ActionMenuItems items={items} onSelect={(type) => actions.onActionSelect?.(type)} />
+        </div>
+      )}
     </div>
   );
 }

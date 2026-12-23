@@ -82,7 +82,7 @@ const seed: MemorySeed[] = [
     contentType: "image/jpeg",
   })),
   // Empty folders, as Storage Browser's Create folder leaves them.
-  ...["Global/Tết 2026/", "Global/documents/", `${personalPrefix(MOCK_EMAIL)}receipts/`].map((key) => ({ key, body: "" })),
+  ...["Global/Tết 2026/", "Global/Tết 2026/Linh-Phuong/2025/", "Global/documents/", `${personalPrefix(MOCK_EMAIL)}receipts/`].map((key) => ({ key, body: "" })),
   // The signed-in person's own folder (Home lists it next to Global/).
   { key: `${personalPrefix(MOCK_EMAIL)}tax return 2025.pdf`, size: 525_100, contentType: "application/pdf", body: samplePdf },
   { key: `${personalPrefix(MOCK_EMAIL)}passport scan.jpg`, size: 1_800_000, contentType: "image/jpeg" },

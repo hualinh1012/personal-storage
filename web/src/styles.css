@@ -229,6 +229,8 @@ table.file-table th, table.file-table td { display: table-cell; }
 .breadcrumb__link { border: 0; background: none; font-family: inherit; color: var(--md-on-surface-variant); }
 .breadcrumb__link:hover { background: var(--md-hover); }
 .breadcrumb__item:first-child .breadcrumb__link, .breadcrumb__item:first-child .breadcrumb__current { margin-left: -0.75rem; }
+.breadcrumb__parents { position: relative; }
+.breadcrumb__menu { min-width: 200px; max-height: calc(100vh - 16px); overflow-y: auto; }
 .browser .amplify-storage-browser__controls { align-items: center; }
 /* Empty folder and failed listing (fileList/StatusMessage.tsx). Storage Browser
    puts its message in the footer, under the list; while one shows, the footer
@@ -349,8 +351,28 @@ a.button-link .icon { font-size: 18px; }
   .scrim { display: block; position: fixed; z-index: 25; inset: 0; background: rgba(0, 0, 0, 0.32); }
   .new-menu--fab { display: block; position: fixed; z-index: 20; right: 1rem; bottom: 1rem; }
   .new-menu--fab .new-menu__menu { left: auto; top: auto; right: 0; bottom: calc(100% + 0.5rem); }
-  .browser .amplify-storage-browser__controls { flex-wrap: wrap; row-gap: 0.5rem; }
+  /* Include subfolders on its own line; the pager, refresh and ⋮ share the next one (issue #219). */
+  .browser .amplify-storage-browser__controls { flex-wrap: wrap; row-gap: 0.25rem; column-gap: 0.25rem; }
   .browser .amplify-storage-browser__search { flex: 1 1 100%; }
+  .browser .amplify-storage-browser__controls .pager { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; gap: 0.125rem; }
+  .browser .amplify-storage-browser__controls .pager-summary { display: none; }
+  /* While rows are selected, the selection bar takes that line's place. */
+  .browser .amplify-storage-browser:has(.selection-toolbar) .amplify-storage-browser__controls > :not(.amplify-storage-browser__search) { display: none; }
+  /* Opaque out to its corners and its gap, so scrolled rows don't show around the pill. */
+  .selection-toolbar--compact { flex-wrap: nowrap; margin-bottom: 0; height: calc(48px + 0.25rem); min-height: 0; padding-top: 0; padding-bottom: 0.25rem; border-radius: 0; background: var(--md-surface-container-lowest); }
+  .selection-toolbar--compact::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0.25rem; border-radius: var(--md-shape-full); background: var(--md-surface-container); }
+  .selection-toolbar--compact .selection-toolbar__count { flex: 1; }
+  /* The column headers stick below the selection bar, not under it. */
+  .selection-toolbar--compact + .file-table thead th { top: calc(48px + 0.25rem); }
+  /* One-line breadcrumb: the current folder's name is cut with an ellipsis. */
+  .breadcrumb--one-line { position: relative; overflow: hidden; }
+  .breadcrumb--one-line > .breadcrumb__list > .breadcrumb__item:first-child .breadcrumb__link { margin-left: 0; }
+  .breadcrumb--one-line .breadcrumb__list { flex-wrap: nowrap; }
+  .breadcrumb--one-line .breadcrumb__link, .breadcrumb--one-line .breadcrumb__current { white-space: nowrap; overflow-wrap: normal; }
+  .breadcrumb--one-line .breadcrumb__item--current { flex: 0 1 auto; min-width: 0; }
+  .breadcrumb--one-line .breadcrumb__current { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .breadcrumb__measure { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; width: max-content; }
+  .breadcrumb__measure .breadcrumb__current { overflow: visible; }
   .browser .amplify-storage-browser__table tr > :nth-child(3),
   .browser .amplify-storage-browser__table tr > :nth-child(4) { display: none; }
   /* While a preview is open it takes the whole width; its Close button returns to the list. */

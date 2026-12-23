@@ -230,6 +230,76 @@ describe("FileTable, ActionsMenu and Breadcrumb", () => {
     expect(onDismiss).toHaveBeenCalledWith("m1");
   });
 
+  describe("on a phone (issue #219)", () => {
+    // matchMedia says phone; ResizeObserver reports once, with the given widths.
+    const asPhone = (pathWidth: number, boxWidth: number) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private cb: () => void) {}
+          observe() {
+            this.cb();
+          }
+          disconnect() {}
+        },
+      );
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(boxWidth);
+      vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(pathWidth);
+    };
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    const crumbs = (toShared: () => void, toParent: () => void) => [
+      { name: "Home", onNavigate: vi.fn() },
+      { name: "bucket/Global", onNavigate: toShared },
+      { name: "Linh-Phuong", onNavigate: toParent },
+      { name: "2025", isCurrent: true },
+    ];
+    const visible = () => [...container.querySelectorAll("nav > ol .breadcrumb__link, nav > ol .breadcrumb__current")].map((c) => c.textContent);
+
+    it("collapses a breadcrumb that doesn't fit to … and the current folder; … lists the parents", () => {
+      asPhone(500, 360);
+      const toShared = vi.fn();
+      const toParent = vi.fn();
+      render(hostAt("Global/"), <Breadcrumb items={crumbs(toShared, toParent)} />);
+      expect(visible()).toEqual(["…", "2025"]);
+      act(() => container.querySelector<HTMLButtonElement>('[aria-label="Parent folders"]')!.click());
+      const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')];
+      expect(items.map((b) => b.lastChild?.textContent)).toEqual(["Shared drive", "Linh-Phuong"]);
+      act(() => items[1].click());
+      expect(toParent).toHaveBeenCalled();
+      expect(container.querySelector('[role="menu"]')).toBeNull();
+    });
+
+    it("shows the whole breadcrumb when it fits", () => {
+      asPhone(300, 360);
+      render(hostAt("Global/"), <Breadcrumb items={crumbs(vi.fn(), vi.fn())} />);
+      expect(visible()).toEqual(["Shared drive", "Linh-Phuong", "2025"]);
+    });
+
+    it("shows the selection as ✕ N selected ⋮, with the actions behind ⋮", () => {
+      asPhone(0, 0);
+      const onActionSelect = vi.fn();
+      render(
+        hostAt("Global/"),
+        <>
+          <ActionsMenu items={[{ actionType: "copy", label: "Copy" }, { actionType: "upload", label: "Upload" }]} onActionSelect={onActionSelect} />
+          <FileTable {...listProps([true, false], () => {})} />
+        </>,
+      );
+      const toolbar = container.querySelector('[role="toolbar"]')!;
+      expect(toolbar.textContent).toContain("1 selected");
+      expect(toolbar.querySelectorAll('[role="menuitem"]')).toHaveLength(0);
+      act(() => toolbar.querySelector<HTMLButtonElement>('[aria-label="Actions for selected items"]')!.click());
+      const items = [...toolbar.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+      expect(items.map((b) => b.lastChild?.textContent)).toEqual(["Copy"]);
+      act(() => items[0].click());
+      expect(onActionSelect).toHaveBeenCalledWith("copy");
+    });
+  });
+
   it("names the location instead of Home and the bucket path in the breadcrumb", () => {
     const toFolder = vi.fn();
     render(
