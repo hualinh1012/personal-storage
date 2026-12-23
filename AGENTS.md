@@ -34,6 +34,7 @@ npm run dev                    # Vite on http://localhost:5173 (needs web/public
                                #   &access=read | read%2Bpersonal | write | write%2Bpersonal%2Btrash%2Barchive: preview another
                                #   access level (default: everything, including the Deleted and Archived folders)
                                #   &count=fail: folder listings through the storage seam fail (fallback pager); Global/photos has 250 files
+                               #   Global/Tết 2026/Linh-Phuong/2025 shows the one-line breadcrumb collapsed at phone width
                                #   Global/linh/shopping list.txt (BOM + CRLF) is editable with Edit in the ⋮ menu
                                #   Archived/ has files in each state (Archived, Retrieving…, Available); a Retrieve
                                #   finishes after a few seconds, so Unarchive can be tried

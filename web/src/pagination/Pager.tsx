@@ -1,7 +1,8 @@
 import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { DriveHostContext } from "../driveHost/hostContext";
 import type { FolderState, FolderTracker } from "./folderTracker";
-import { jumpStep, pageCount, pageLinks } from "./rows";
+import { usePhone } from "../theme/usePhone";
+import { compactPageLinks, jumpStep, pageCount, pageLinks } from "./rows";
 
 /** Storage Browser's Pagination props (@aws-amplify/ui-react-storage 3.18.4). */
 export interface PagerProps {
@@ -41,6 +42,7 @@ function PagerView({
   listPrefix,
 }: PagerProps & { tracker: FolderTracker; listPrefix: string | null }) {
   const state = useSyncExternalStore(tracker.subscribe, tracker.getState);
+  const phone = usePhone();
   // The tracker describes the list only in the open folder's file list; other
   // views (Home, Copy's destination picker) page through their own items.
   const tracked = listPrefix !== null && state.prefix === listPrefix;
@@ -68,7 +70,8 @@ function PagerView({
   if (!page) return null;
   const known = total !== undefined;
   const lastPage = known ? Math.max(pageCount(total), page) : Math.max(highestPageVisited ?? page, page);
-  const links = known ? pageLinks(page, lastPage) : Array.from({ length: lastPage }, (_, i) => i + 1);
+  // On a phone, fewer numbers (and no summary, see styles.css) so refresh and ⋮ fit beside the pager.
+  const links = known || phone ? (phone ? compactPageLinks : pageLinks)(page, lastPage) : Array.from({ length: lastPage }, (_, i) => i + 1);
   const busy = tracked && (fetching || target !== undefined);
   const hasNext = known ? page < lastPage : page < lastPage || !!hasNextPage;
 

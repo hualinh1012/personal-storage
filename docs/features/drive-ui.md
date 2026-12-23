@@ -31,6 +31,13 @@ screen, the drive host or the drive storage.
   the ⋮ menu, the selection toolbar and the viewer. While rows are selected, a toolbar replaces
   the column headers and offers the same actions as the ⋮ menu. Each row's ⋮ selects only that
   row first. The breadcrumb shows the location's name instead of Home plus the bucket path.
+- **Phones (≤ 640px, #219):** the breadcrumb stays on one line. When the whole path doesn't fit,
+  it shows `… > <current folder>`, and **…** opens a menu of the parent folders (the location
+  first). **Include subfolders** has its own line; the pager (at most five page numbers), refresh
+  and ⋮ share the next. While rows are selected, that line becomes `✕ N selected ⋮`: the
+  selection's actions sit behind ⋮ instead of being listed, and the column headers stick below
+  the bar, so it never covers the list. `theme/usePhone.ts` follows the same breakpoint as the
+  `@media (max-width: 640px)` block in `styles.css`.
 - **States:** placeholder rows while a folder loads; an empty folder shows Drive's empty state;
   a failed listing shows the error with **Try again**; other messages are banners.
 - **Layout:** the page never scrolls. The file list and the info panel each scroll
@@ -90,8 +97,8 @@ sequenceDiagram
 ### The ⋮ menu, the selection toolbar and a row's ⋮
 
 On the folder list, `ActionsMenu` (Storage Browser's `ActionsList` slot) publishes its items to
-`actionsStore.ts`. The selection toolbar and every row's ⋮ read the same store, so all three
-offer the same actions, except the toolbar and rows leave out **+ New**'s folder actions. A
+`actionsStore.ts`. The selection toolbar (on phones, its ⋮) and every row's ⋮ read the same
+store, so all three offer the same actions, except the toolbar and rows leave out **+ New**'s folder actions. A
 row's ⋮ selects only that row before showing them. A file row's ⋮ adds **View info** first, the
 host's own item (`ExtraMenuItem`), which opens the file in the info panel through
 `driveHost/openFile.ts`.
@@ -107,7 +114,7 @@ host's own item (`ExtraMenuItem`), which opens the file in the info panel throug
 | Top bar, sidebar, New | `web/src/driveHost/TopBarSearch.tsx`, `Sidebar.tsx`, `NewMenu.tsx`, `AccountMenu.tsx`, `locationLabels.ts`, `uploadFeature.tsx` | `driveHost.test.tsx` |
 | File list | `web/src/fileList/FileTable.tsx`, `icons.ts`, `ActionsMenu.tsx`, `actionsStore.ts`, `Breadcrumb.tsx`, `StatusMessage.tsx` | `web/test/fileList.test.tsx` |
 | Opening a file: viewer or info panel | `web/src/driveHost/openFile.ts` (store, provided by `DriveView`), `web/src/preview/FileViewer.tsx` | `web/test/fileViewer.test.tsx` |
-| Theme | `web/src/styles.css` (tokens and layout), `web/src/theme/Icon.tsx`, `useDismiss.ts` | playground `?view=drive` |
+| Theme | `web/src/styles.css` (tokens and layout), `web/src/theme/Icon.tsx`, `useDismiss.ts`, `usePhone.ts` (phone breakpoint) | playground `?view=drive` |
 | Pages outside the drive | `web/src/pages/AuthCard.tsx`, `Landing.tsx`, `AccessDenied.tsx`, `web/src/App.tsx` | playground `?view=landing`, `?view=denied` |
 | Drive storage | `web/src/storage/driveStorage.ts` (interface, `DriveStorageError`, `isNotFound`), `s3Storage.ts`, `memoryStorage.ts` | `driveStorage.test.ts`, `driveStorage.s3.test.ts`, `s3Storage.test.ts` (contract: `web/test/driveStorageContract.ts`) |
 
@@ -133,7 +140,7 @@ host's own item (`ExtraMenuItem`), which opens the file in the info panel throug
 | `SearchField` | `driveHost/TopBarSearch.tsx` | portalled into the top bar on the folder list and Home; inline inside action views (Copy's destination picker). Added under the features' slots |
 | `DataTable` | `fileList/FileTable.tsx` | every view's table; placeholder rows while loading |
 | `ActionsList` | `fileList/ActionsMenu.tsx` | the ⋮ menu; publishes to `actionsStore.ts` |
-| `Navigation` | `fileList/Breadcrumb.tsx` | location name instead of Home + bucket path |
+| `Navigation` | `fileList/Breadcrumb.tsx` | location name instead of Home + bucket path; one line with `…` on phones |
 | `Title` | | hidden on the folder list |
 | `Message` | `fileList/StatusMessage.tsx` | empty folder and failed listing (below) |
 | `Pagination` | `pagination/Pager.tsx` (pager feature) | [global-drive.md](global-drive.md#opening-a-folder-and-counting-it) |
